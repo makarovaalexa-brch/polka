@@ -16,7 +16,7 @@ const yes = v => v === true || v === 'true';
 const fmt = n => Number(n).toLocaleString(EN() ? 'en-GB' : 'ru-RU');
 const IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
-const APP_VERSION = 64; // keep equal to the number in sw.js's CACHE name
+const APP_VERSION = 65; // keep equal to the number in sw.js's CACHE name
 
 // The English copy lives at /polka-en/ (outside this app's scope, so phones keep them as two apps)
 // and loads its code from /polka/. It keeps its own storage keys.
@@ -665,6 +665,7 @@ VIEWS.home = () => {
       ${screenOn() ? `<button class="btn small dark" data-act="redeem" ${pend || bal < 15 ? 'disabled' : ''}>Потратить</button>` : mangaOn() ? '<a class="btn small dark" href="#/manga">Потратить</a>' : ''}
     </header>
     ${tracks}
+    ${drBlocks() && mangaOn() ? drillTile() : ''}
     ${EN() ? enTestCard() : !placed() ? `<a class="card row" href="#/test" style="gap:14px"><span style="font-size:28px">🧭</span><div class="grow"><b>Тест на уровень · 6 минут</b><div class="small muted">Узнай, какие книги тебе по силам</div></div><span class="pill">Начать ›</span></a>`
       : levelDue() ? `<a class="card row" href="#/test" style="gap:14px"><span style="font-size:28px">🧭</span><div class="grow"><b>${vtRecal() ? 'Новый тест словаря' : 'Проверка уровня'} · 6 минут · +${coins(LEVEL_REWARD)}</b><div class="small muted">${vtRecal() ? 'Точнее прежнего: слова сравниваются с ответами русских школьников' : 'Прошло три месяца — посмотрим, насколько ты вырос'}</div></div><span class="pill">Начать ›</span></a>` : ''}
     ${current}
@@ -678,7 +679,7 @@ VIEWS.home = () => {
         <div class="bar green"><i style="width:${Math.round(qDone / q.length * 100)}%"></i></div>
         <div class="small muted">${nextQ ? esc(nextQ.text.split('.')[0]) + ' · +' + coins(nextQ.r) : L('Все задания выполнены', 'All quests done')}</div></a>
     </div>
-    ${writeTile()}${drillTile()}
+    ${writeTile()}${drBlocks() && mangaOn() ? '' : drillTile()}
     ${mangaOn() ? mangaTile() : ''}
   </div>`;
 };
@@ -687,7 +688,7 @@ function mangaTile() {
   const next = MANGA ? (MANGA.series || []).map(mangaNext).filter(Boolean)[0] : null;
   const opened = mangaOpened();
   return `<a class="tile light row" href="#/manga" style="gap:14px;flex-direction:row;align-items:center"><span style="font-size:28px">📖</span>
-    <div class="grow"><div class="t">Манга</div><div class="small muted">${opened ? 'Открыто томов: ' + opened + ' · ' : ''}${next ? 'следующий том за ' + coins(mangaPrice()) : MANGA ? 'всё открыто' : 'награда за монеты'}</div></div><span class="pill">›</span></a>`;
+    <div class="grow"><div class="t">Манга</div><div class="small muted">${drBlocks() ? '🔒 сначала «Мои ошибки» · ' : ''}${opened ? 'Открыто томов: ' + opened + ' · ' : ''}${next ? 'следующий том за ' + coins(mangaPrice()) : MANGA ? 'всё открыто' : 'награда за монеты'}</div></div><span class="pill">›</span></a>`;
 }
 
 // ----------------------------------------------------------- library ---
@@ -1614,6 +1615,7 @@ function questList() {
   const perfect = (D.checks || []).some(x => x.date === t && x.book_id !== 'blitz' && x.chapter !== 'final' && num(x.total, 0) > 0 && num(x.score, 0) === num(x.total, 0));
   list.push({ g: 'special', id: 'perfect', icon: '🎯', text: L('Проверка главы без единой ошибки', 'Story questions with no mistakes'), p: perfect ? 1 : 0, n: 1, r: 2, ref: 'perfect:' + t });
   bzWeekTiers().forEach(([n, r], i) => list.push({ g: 'blitz', id: 'bzweek', icon: '⚡'.repeat(i + 1), text: n === 7 ? L('Блиц все 7 дней недели', 'Blitz on all 7 days of the week') : L('Блиц ' + n + ' ' + plural(n, 'день', 'дня', 'дней') + ' на этой неделе', 'Blitz on ' + n + ' days this week'), p: Math.min(c.week.bzDays, n), n, r, ref: 'bzweek' + n + ':' + wk }));
+  if ((D.drills || []).length) { const dw = [...drDays()].filter(x => x >= wk).length; drWeekTiers().forEach(([n, r], i) => list.push({ g: 'drill', id: 'drweek', icon: '🎯'.repeat(i + 1), text: n === 7 ? '«Мои ошибки» все 7 дней недели' : '«Мои ошибки» ' + n + ' ' + plural(n, 'день', 'дня', 'дней') + ' на этой неделе', p: Math.min(dw, n), n, r, ref: 'drweek' + n + ':' + wk })); }
   seeded(WEEKLY_QUESTS.filter(q => !q.when || q.when(c)), 'w' + wk).slice(0, 2).forEach(q => list.push(mk('week', q, wk)));
   if (cur && !isDone(s.cur_book)) {
     const end = new Date(); end.setMonth(end.getMonth() + 1, 0);
@@ -1632,7 +1634,7 @@ VIEWS.quests = () => {
         <div class="row"><div class="bar grow ${ok ? 'green' : ''}"><i style="width:${Math.round(Math.min(1, q.p / q.n) * 100)}%"></i></div><span class="small muted" style="width:52px;text-align:right">${Math.min(q.p, q.n)} / ${q.n}</span></div></div>
       ${ok && !got ? `<button class="btn amber small" data-act="claim" data-ref="${esc(q.ref)}" data-r="${q.r}">${L('Забрать', 'Claim')} +${q.r}</button>` : `<span class="reward ${got ? 'got' : ''}">${got ? '✓ +' + q.r : '+' + q.r + L(' мин', '')}</span>`}</div>`;
   };
-  const groups = (EN() ? [['day', 'Today'], ['combo', 'Combo'], ['blitz', 'Blitz week'], ['special', 'Special'], ['week', 'Week and month']] : [['day', 'Сегодня'], ['combo', 'Комбо'], ['blitz', 'Блиц-неделя'], ['special', 'Особые'], ['week', 'Неделя и месяц']])
+  const groups = (EN() ? [['day', 'Today'], ['combo', 'Combo'], ['blitz', 'Blitz week'], ['special', 'Special'], ['week', 'Week and month']] : [['day', 'Сегодня'], ['combo', 'Комбо'], ['blitz', 'Блиц-неделя'], ['drill', 'Мои ошибки — неделя'], ['special', 'Особые'], ['week', 'Неделя и месяц']])
     .map(([g, t]) => { const items = list.filter(q => q.g === g); return items.length ? `<section class="stack"><h2 style="margin:0">${t}</h2>${items.map(card).join('')}</section>` : ''; }).join('');
   return `<div class="page"><header class="head"><h1>${L('Задания', 'Quests')}</h1>${info('quests')}<span class="muted">${done}${L(' из ', ' of ')}${list.length}</span></header>${groups}</div>`;
 };
@@ -2192,6 +2194,7 @@ VIEWS.manga = async () => {
   try { await loadManga(); } catch (e) {
     return `<div class="page full"><header class="head">${backBtn('home')}<h1>Манга</h1></header><div class="empty">Манга скоро появится.</div></div>`;
   }
+  if (drBlocks()) return drLockPage();
   const price = mangaPrice(), avail = spendable(), read = store.get('mread', {}) || {};
   const vol = (s, v) => {
     const open = mangaUnlocked(v.id), nx = mangaNext(s), isNext = nx && nx.v.id === v.id;
@@ -2204,8 +2207,8 @@ VIEWS.manga = async () => {
         <details class="mchs"><summary class="small muted">Главы (${chs.length})${done ? ' · прочитано ' + done : ''}</summary><div class="stack" style="gap:6px;margin-top:8px">
         ${chs.map(x => `<a class="mch" href="#/mread/${esc(v.id)}/${x.i}"><span class="grow">${esc(chName(x.c))}</span><span class="small muted">${x.c.end - x.c.start} стр.</span>${read[x.key] ? '<span class="pill green">✓</span>' : '<span class="pill">›</span>'}</a>`).join('')}</div></details>`
       : isNext ? `<div class="small muted">${chs.length} ${plural(chs.length, 'глава', 'главы', 'глав')} · ${pages} стр.</div>
-          <button class="btn small" data-act="mangaOpen" data-k="${esc(v.id)}" ${avail < price || drBlocks() ? 'disabled' : ''} style="align-self:flex-start">Открыть том · ${coins(price)}</button>
-          ${drBlocks() ? `<div class="small muted">${drGateLine()} <a href="#/drill">Тренироваться ›</a></div>` : avail < price ? `<div class="small muted">Ещё ${coins(price - avail)} — и том твой</div>` : ''}`
+          <button class="btn small" data-act="mangaOpen" data-k="${esc(v.id)}" ${avail < price ? 'disabled' : ''} style="align-self:flex-start">Открыть том · ${coins(price)}</button>
+          ${avail < price ? `<div class="small muted">Ещё ${coins(price - avail)} — и том твой</div>` : ''}`
       : `<div class="row small muted" style="gap:6px">${ICON.lock}<span>Откроется после тома ${s.volumes[s.volumes.indexOf(v) - 1].n}</span></div>`;
     return `<div class="mvol ${open ? '' : 'locked'}">${asset(v.cover, 'class="mcover"')}<div class="grow stack" style="gap:8px"><b>Том ${v.n}${v.title ? ' · ' + esc(v.title) : ''}</b>${body}</div></div>`;
   };
@@ -2235,6 +2238,7 @@ VIEWS.mread = async r => {
   const vx = mangaVol(r.a), ci = r.b === '' ? -1 : num(r.b, 0);
   // ?preview=1: a parent looking at any volume from Family settings. Nothing is opened, paid or marked as read.
   const preview = r.q.get('preview') === '1' && UI.parentOk;
+  if (!preview && drBlocks()) { location.hash = '#/manga'; return null; }
   if (!vx || (ci >= 0 && !vx.v.chapters[ci]) || (!preview && !mangaUnlocked(vx.v.id))) { location.hash = preview || UI.parentOk ? '#/parent' : '#/manga'; return null; }
   const v = vx.v, n = v.pages.length;
   const p = ci >= 0 ? v.chapters[ci].start : preview ? 0 : mPos(v);
@@ -2286,7 +2290,6 @@ function mShow() {
     const vs = m.s.volumes, nx = vs[vs.indexOf(m.v) + 1], price = mangaPrice();
     const next = !nx ? '<div class="muted">Это последний том, который есть. Новые появятся позже.</div>'
       : m.preview || mangaUnlocked(nx.id) ? `<a class="btn" href="#/mread/${esc(nx.id)}${m.preview ? '/0?preview=1' : ''}">Том ${nx.n} ›</a>`
-      : drBlocks() ? `<div style="max-width:420px;text-align:center">${drGateLine()}</div><a class="btn" href="#/drill">Мои ошибки ›</a>`
       : `<button class="btn" data-act="mangaOpen" data-k="${esc(nx.id)}" ${spendable() < price ? 'disabled' : ''}>Открыть том ${nx.n} · ${coins(price)}</button>`;
     stage.innerHTML = `<div class="mend stack"><b style="font-size:26px">Том прочитан</b>${next}<a class="btn ghost" href="${m.preview ? '#/parent' : '#/manga'}" style="color:#FFFFFF;border-color:#2B3344">${m.preview ? 'Назад к настройкам' : 'Ко всей манге'}</a></div>`;
     $('#mcount').textContent = '';
@@ -2395,7 +2398,7 @@ VIEWS.parent = () => {
       ${step('Вся книга (финальная проверка)', 'final_pct', 10, 0, 200, v => '+' + v + '% от глав')}
       ${step('Раунд Блица (за 20+ верных вдвое)', 'blitz_reward', 1, 0, 10, v => coins(v))}
       ${step('Блиц-неделя: бонус за 7 дней из 7', 'blitz_week', 5, 0, 60, () => bzWeekTiers().map(([n, r]) => n + ' дн. +' + r).join(' · '))}
-      ${wTasks().length ? step('Готовый текст в Мастерской', 'write_reward', 5, 0, 100, v => coins(v)) + step('Тренировка «Мои ошибки» (раз в день)', 'drill_reward', 1, 0, 30, v => coins(v)) + (mangaOn() ? step('Новая манга — когда в «Моих ошибках» верно с первого раза', 'drill_gate', 5, 0, 100, v => v ? v + '%' : 'не нужно') : '') : ''}
+      ${wTasks().length ? step('Готовый текст в Мастерской', 'write_reward', 5, 0, 100, v => coins(v)) + step('Тренировка «Мои ошибки» (раз в день)', 'drill_reward', 1, 0, 30, v => coins(v)) + step('«Мои ошибки»-неделя: бонус за 7 дней из 7', 'drill_week', 5, 0, 60, () => drWeekTiers().map(([n, r]) => n + ' дн. +' + r).join(' · ')) + (mangaOn() ? step('Манга на день — после тренировки, верных из 10', 'drill_gate', 1, 0, 10, v => v ? 'от ' + v : 'не нужно') : '') : ''}
       <div class="grid4" style="grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:14px">${[[-2, 'на 2+ года проще'], [-1, 'на год проще'], [0, 'его уровень'], [1, 'на год сложнее'], [2, 'на 2 года сложнее (предел)']].map(([d, l]) => `<div class="fact" style="text-align:center"><b>×${ru(MULT[String(d)])}</b><span class="tiny muted">${l}</span></div>`).join('')}</div>
       <div class="stepper"><span class="grow">Обмен на экранное время</span><button class="btn small ${screenOn() ? 'ghost' : ''}" data-act="toggleScreen" style="width:auto">${screenOn() ? 'Выключить' : 'Включить'}</button></div>
       <div class="stepper"><span class="grow">Манга за монеты</span><button class="btn small ${yes(s.manga_on) ? 'ghost' : ''}" data-act="toggleManga" style="width:auto">${yes(s.manga_on) ? 'Выключить' : 'Включить'}</button></div>
@@ -3165,13 +3168,13 @@ Object.assign(ACTS, {
     const ops = [{ t: 'Drills', rows: [upd].concat(ok && num(upd.days, 0) >= 3 && !drLearnt(x) ? drExtras(x.pattern) : []) }];
     save(ops); render();
   },
-  dMore: () => { UI.dr = { day: today(), q: drMoreQ(), i: 0, first: 0, again: {}, extra: true, picked: null }; render(); window.scrollTo(0, 0); },
+  dMore: () => { const q = drMoreQ(); UI.dr = { day: today(), q, n0: q.length, i: 0, first: 0, again: {}, extra: true, picked: null }; render(); window.scrollTo(0, 0); },
   dNext: () => {
     const s = UI.dr; if (!s) return;
     s.i++; s.picked = null;
-    if (s.i >= s.q.length && s.q.length && !(D.ledger || []).some(l => l.kind === 'drill' && l.ref === s.day)) {
-      const c = num(S().drill_reward, 1);
-      if (c > 0) { save([ledger('drill', c, s.day, 'Мои ошибки')]); toast('+' + coins(c)); }
+    if (s.i >= s.q.length && s.q.length && s.first >= drNeed(s.n0 || s.q.length) && !drDays().has(s.day)) {
+      const c = Math.max(0, num(S().drill_reward, 1));
+      save([ledger('drill', c, s.day, 'Мои ошибки')]); if (c > 0) toast('+' + coins(c));
     }
     render(); window.scrollTo(0, 0);
   },
@@ -3188,17 +3191,29 @@ function wPat(k) { return (typeof W_PATTERNS !== 'undefined' && W_PATTERNS[k]) |
 function drOpts(x) { try { const a = JSON.parse(x.w || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 const drLearnt = x => num(x.days, 0) >= 3;
 function drDue() { const td = today(); return (D.drills || []).filter(x => !drLearnt(x) && String(x.due || '') <= td); }
-/* The manga gate: of his own mistakes (not the extra words), the share he got right on the latest first try (Drills.ok).
-   Below the parent's threshold (drill_gate, default 90%) he can read volumes he already has but can't open new ones.
-   He can do extra rounds after the day's practice; they go for the ones he got wrong or hasn't tried yet. */
+/* The manga gate: each day the whole manga section stays shut until he has done one practice round of
+   «Мои ошибки» (up to 10) with at least drill_gate (default 5) right on the first try, scaled down if fewer were due.
+   A passed day is a Ledger row kind 'drill', ref = date (its coins can be 0). Nothing due today = nothing to wait for.
+   Passed days also feed a weekly bonus (3/5/7 days, like Блиц). drScore is shown only, not a gate. */
 const drMine = () => (D.drills || []).filter(x => x.text_id !== 'extra');
 function drScore() { const a = drMine(); return a.length ? Math.round(100 * a.filter(x => String(x.ok) === '1').length / a.length) : 100; }
-const drGate = () => num(S().drill_gate, 90);
-const drBlocks = () => drMine().length > 0 && drGate() > 0 && drScore() < drGate();
-const drGateLine = () => `Новый том откроется, когда в «Моих ошибках» будет ${drGate()}% верных с первого раза. Сейчас ${drScore()}%.`;
+const drGate = () => num(S().drill_gate, 5);
+const drDays = () => new Set((D.ledger || []).filter(l => l.kind === 'drill').map(l => String(l.ref)));
+const drPassed = () => drDays().has(today());
+const drBlocks = () => drGate() > 0 && (D.drills || []).length > 0 && !drPassed() && drDue().length > 0;
+const drNeed = n => Math.min(n, Math.max(1, Math.ceil(n * drGate() / DR_SIZE)));
+function drStreak() { const days = drDays(), d = parseIso(today()); if (!days.has(iso(d))) d.setDate(d.getDate() - 1); let n = 0; while (days.has(iso(d))) { n++; d.setDate(d.getDate() - 1); } return n; }
+function drWeekTiers() { const v = num(S().drill_week, 10); return [[3, Math.max(1, Math.round(v * 0.3))], [5, Math.max(1, Math.round(v * 0.5))], [7, v]]; }
+function drGateLine() { const n = Math.min(DR_SIZE, drDue().length); return `Манга откроется после тренировки «Мои ошибки» на сегодня: ${n} ${plural(n, 'слово', 'слова', 'слов')}, хотя бы ${drNeed(n)} верно с первого раза.`; }
+function drLockPage() {
+  return `<div class="page"><header class="head">${backBtn('home')}<h1>Манга</h1></header><section class="card stack" style="gap:12px;align-items:flex-start">
+    <div style="font-size:40px">🔒</div><b style="font-size:20px">Сначала — «Мои ошибки»</b><div>${drGateLine()}</div><div class="small muted">Это пара минут. Потом манга открыта на весь день.</div>
+    <a class="btn" href="#/drill" style="width:auto">Тренироваться ›</a></section></div>`;
+}
 function drMoreQ() {
   const rank = x => String(x.ok) === '0' ? 0 : String(x.ok) === '' ? 1 : 2;
-  return shuffleArr(drMine().filter(x => String(x.ok) !== '1')).sort((a, b) => rank(a) - rank(b)).slice(0, DR_SIZE).map(x => x.id);
+  const due = drDue().map(x => x.id);
+  return due.concat(shuffleArr(drMine().filter(x => String(x.ok) !== '1' && due.indexOf(x.id) < 0)).sort((a, b) => rank(a) - rank(b)).map(x => x.id)).slice(0, DR_SIZE);
 }
 async function wMakeDeck(row, loud) {
   if (!row || UI.wDeckBusy === row.id) return;
@@ -3228,16 +3243,15 @@ function drExtras(pattern) {
   return rows;
 }
 function drScoreHtml() {
-  const sc = drScore(), g = drGate();
-  return `<div class="stack" style="gap:6px;width:100%"><div class="row small"><span class="grow">Верно с первого раза: <b>${sc}%</b></span>${g && mangaOn() ? `<span class="muted">${sc >= g ? 'манга открыта ✓' : 'манга — с ' + g + '%'}</span>` : ''}</div>
-    <div class="dbar"><i style="width:${sc}%"></i>${g && mangaOn() ? `<b style="left:${g}%"></b>` : ''}</div></div>`;
+  const sc = drScore();
+  return `<div class="stack" style="gap:6px;width:100%"><div class="small">Всех ошибок верно с первого раза: <b>${sc}%</b></div><div class="dbar"><i style="width:${sc}%"></i></div></div>`;
 }
 function drillTile() {
   const all = D.drills || [];
   if (!all.length) return '';
   const due = drDue().length, left = all.filter(x => !drLearnt(x)).length;
   return `<a class="tile light row" href="#/drill" style="gap:14px;flex-direction:row;align-items:center"><span style="font-size:28px">🎯</span>
-    <div class="grow"><div class="t">Мои ошибки</div><div class="small muted">${due ? 'На сегодня: ' + Math.min(due, DR_SIZE) + ' · ' : left ? 'На сегодня всё · ' : ''}верно с первого раза ${drScore()}%${drBlocks() ? ' · манга с ' + drGate() + '%' : ''}</div></div><span class="pill">›</span></a>`;
+    <div class="grow"><div class="t">Мои ошибки</div><div class="small muted">${due ? 'На сегодня: ' + Math.min(due, DR_SIZE) + ' · ' : left ? 'На сегодня всё · ' : ''}${drStreak() ? '🔥 ' + drStreak() + ' · ' : ''}верно с первого раза ${drScore()}%${drBlocks() && mangaOn() ? ' · <b style="color:var(--amber)">до манги</b>' : ''}</div></div><span class="pill">›</span></a>`;
 }
 const drCtx = (ctx, fill, cls) => esc(ctx).replace('___', fill == null ? '<span class="dgap">___</span>' : `<span class="${cls || 'wgood'}">${esc(fill)}</span>`);
 
@@ -3248,16 +3262,19 @@ VIEWS.drill = () => {
   let s = UI.dr;
   if (!s || s.day !== today()) {
     const q = drDue().sort((a, b) => String(a.due).localeCompare(String(b.due)) || String(a.added).localeCompare(String(b.added))).slice(0, DR_SIZE).map(x => x.id);
-    s = UI.dr = { day: today(), q, i: 0, first: 0, again: {}, done: false, picked: null };
+    s = UI.dr = { day: today(), q, n0: q.length, i: 0, first: 0, again: {}, done: false, picked: null };
   }
   const learnt = all.filter(drLearnt).length;
   if (s.i >= s.q.length) {
     const next = all.filter(x => !drLearnt(x)).map(x => x.due).sort()[0];
     return `<div class="page">${head}<section class="card stack" style="gap:10px;align-items:flex-start">
-      ${s.q.length ? `<b style="font-size:22px">${s.extra ? 'Раунд пройден' : 'Готово на сегодня'}</b><div>С первого раза: ${s.first} из ${s.q.length - Object.keys(s.again).length}.</div>` : '<b style="font-size:22px">На сегодня всё</b>'}
+      ${!s.q.length ? '<b style="font-size:22px">На сегодня всё</b>' : drPassed() ? `<b style="font-size:22px">${s.extra ? 'Раунд пройден' : 'Готово на сегодня'}</b><div>С первого раза: ${s.first} из ${s.n0 || s.q.length}.</div>`
+        : `<b style="font-size:22px">Почти!</b><div>С первого раза: ${s.first} из ${s.n0 || s.q.length}. Нужно хотя бы ${drNeed(s.n0 || s.q.length)} — попробуй ещё раз, ошибки придут первыми.</div>`}
+      ${drPassed() && mangaOn() ? '<a class="btn" href="#/manga" style="width:auto">📖 Манга открыта ›</a>' : ''}
+      ${drStreak() ? `<div class="small">🔥 ${drStreak()} ${plural(drStreak(), 'день', 'дня', 'дней')} подряд</div>` : ''}
       ${drScoreHtml()}
       <div class="muted">Выучено ${learnt} из ${all.length}.${next && next > today() ? ' Следующие — ' + dateRu(next) + '.' : ''}</div>
-      ${drMoreQ().length ? `<button class="btn" data-act="dMore" style="width:auto">Ещё ${Math.min(DR_SIZE, drMoreQ().length)} ›</button>` : ''}</section>
+      ${drMoreQ().length ? `<button class="btn ${drPassed() ? 'ghost' : ''}" data-act="dMore" style="width:auto">${drPassed() ? 'Ещё ' + drMoreQ().length : 'Ещё раз'} ›</button>` : ''}</section>
       <a class="btn ghost" href="#/write" style="align-self:flex-start;width:auto">Мои тексты</a></div>`;
   }
   const x = all.find(y => y.id === s.q[s.i]);
