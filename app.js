@@ -16,7 +16,7 @@ const yes = v => v === true || v === 'true';
 const fmt = n => Number(n).toLocaleString(EN() ? 'en-GB' : 'ru-RU');
 const IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
-const APP_VERSION = 55; // keep equal to the number in sw.js's CACHE name
+const APP_VERSION = 56; // keep equal to the number in sw.js's CACHE name
 
 // The English copy lives at /polka-en/ (outside this app's scope, so phones keep them as two apps)
 // and loads its code from /polka/. It keeps its own storage keys.
@@ -2727,7 +2727,8 @@ document.addEventListener('input', e => {
    the text and all the feedback stay in his Texts row (column data, JSON), for his parents. */
 const W_STEP_NO = [0, 1, 2, 3, 4, 4, 5]; // internal step → «Шаг N из 5»
 function wTasks() { return EN() || typeof WRITE_TASKS === 'undefined' ? [] : WRITE_TASKS; }
-function wTask(id) { return wTasks().find(t => t.id === id); }
+// A parent can have a text started afresh: its row stays (task '<id>:reset', status 'reset') for the parents to look at.
+function wTask(id) { id = String(id || '').split(':')[0]; return wTasks().find(t => t.id === id); }
 function wOpen(t) { const p = progressOf(t.book); return !!p && (p.status === 'done' || num(p.chapters_passed, 0) >= t.after); }
 function wRows() { return (D.texts || []).slice().sort((a, b) => String(a.started).localeCompare(String(b.started))); }
 function wData(row) { try { return JSON.parse(row && row.data || '{}'); } catch (e) { return {}; } }
@@ -3030,7 +3031,7 @@ function writeParentHtml() {
   return `<section class="stack" style="padding-top:18px;border-top:1px solid var(--line);gap:8px"><h2 style="margin:0">Мастерская</h2>
     ${rows.length ? rows.slice().reverse().map(r => { const d = wData(r), t = wTask(r.task) || {};
       return `<button class="card row" data-act="wPar" data-id="${r.id}" style="gap:12px;text-align:left"><div class="grow"><b>${esc(d.title || t.title || '')}</b>
-        <div class="small muted">${esc(((t.gifts || [])[d.gift] || [])[0] || '')} · ${dateRu(r.started)} · ${r.status === 'done' ? 'готов, ' + num(r.words, 0) + ' слов' : 'шаг ' + W_STEP_NO[num(r.step, 1)] + ' из 5'}</div></div><span class="pill">›</span></button>`; }).join('')
+        <div class="small muted">${esc(((t.gifts || [])[d.gift] || [])[0] || '')} · ${dateRu(r.started)} · ${r.status === 'done' ? 'готов, ' + num(r.words, 0) + ' слов' : r.status === 'reset' ? 'начато заново, остановился на шаге ' + W_STEP_NO[num(r.step, 1)] : 'шаг ' + W_STEP_NO[num(r.step, 1)] + ' из 5'}</div></div><span class="pill">›</span></button>`; }).join('')
       : `<div class="small muted">Текстов пока нет. Первое задание откроется после «${esc((BOOKS[(wTasks()[0] || {}).book] || {}).short || '')}».</div>`}
     ${top.length ? `<div class="stack" style="gap:4px;margin-top:6px"><b>Что повторяется</b>${top.map(k => `<div class="small">${esc(k)} — ${errs[k].length}: <span class="muted">${errs[k].slice(0, 3).map(e => '«' + esc(e.wrong) + '» → «' + esc(e.right) + '»').join(', ')}</span></div>`).join('')}</div>` : ''}
   </section>`;
