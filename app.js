@@ -16,7 +16,7 @@ const yes = v => v === true || v === 'true';
 const fmt = n => Number(n).toLocaleString(EN() ? 'en-GB' : 'ru-RU');
 const IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
-const APP_VERSION = 57; // keep equal to the number in sw.js's CACHE name
+const APP_VERSION = 58; // keep equal to the number in sw.js's CACHE name
 
 // The English copy lives at /polka-en/ (outside this app's scope, so phones keep them as two apps)
 // and loads its code from /polka/. It keeps its own storage keys.
@@ -518,6 +518,7 @@ function render() {
 function afterRender(r) {
   if (r.name === 'read') layoutReader(true);
   if (r.name === 'mread') { mAttach(); mShow(); }
+  document.querySelectorAll('.wpin').forEach(wGrow);
   hydrate();
 }
 window.addEventListener('hashchange', () => { if (typeof TTS !== 'undefined' && TTS.on) ttsStop(); closeSheet(); render(); window.scrollTo(0, 0); });
@@ -2841,7 +2842,7 @@ VIEWS.write = r => {
       if (p.from === 'gift') return `<div class="wbox"><div class="small muted">${esc(p.t)}</div><b>${esc(g[0])}: ${esc(g[1])}</b></div>`;
       const ideas = (UI.wIdeas && UI.wIdeas.i === i) ? UI.wIdeas.list : null;
       return `<div class="wbox stack" style="gap:6px"><div class="row"><div class="small muted grow">${esc(p.t)}${p.from === 'a3' ? ' · из ответа 3' : ''}</div><button class="chip" data-act="wIdeas" data-i="${i}" data-wbusy>Подскажи</button></div>
-        <b style="font-size:15px">${esc(p.q)}</b><input class="field" id="wp${i}" value="${esc((d.plan || [])[i] || '')}" placeholder="несколько слов" autocorrect="off" spellcheck="false">
+        <b style="font-size:15px">${esc(p.q)}</b><textarea class="field wpin" id="wp${i}" rows="2" placeholder="несколько слов или предложений" autocapitalize="sentences" autocorrect="off" spellcheck="false">${esc((d.plan || [])[i] || '')}</textarea>
         ${ideas ? `<div class="row wrap" style="gap:6px">${ideas.map(x => `<button class="chip" data-act="wIdea" data-i="${i}" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
         <div class="tiny muted">В книге: ${esc(p.book)}</div></div>`;
     }).join('');
@@ -2850,8 +2851,8 @@ VIEWS.write = r => {
         <div class="row wrap" style="gap:8px">${t.words.map(w => `<button class="chip ${sel.indexOf(w) > -1 ? 'on' : ''}" data-act="wWord" data-w="${esc(w)}">${esc(w)}</button>`).join('')}</div>
         <div class="small muted">Выбрано ${sel.length} из ${t.words.length}</div></section>
       <section class="stack"><h2 style="margin:0">План</h2><div class="muted">Как в книге: подарок с условием, чудо, соблазн, конец. В каждом пункте — несколько слов.</div>
-        <div class="wplan">${boxes}</div>${d.planQ ? `<div class="whint">${esc(d.planQ)}</div>` : ''}</section>
-      <button class="btn" data-act="wPlan" data-wbusy>Проверить план</button>${nav}</div>`;
+        <div class="wplan one">${boxes}</div>${d.planQ ? `<div class="whint"><div class="tiny muted">Вопрос к плану — это не ошибка</div>${esc(d.planQ)}<div class="small muted" style="margin-top:6px">Если хочешь, допиши что-нибудь в план. Или сразу жми «Дальше» — план уже годится.</div></div>` : ''}</section>
+      <button class="btn" data-act="wPlan" data-wbusy>${d.planQ ? 'Дальше: черновик ›' : 'Проверить план'}</button>${nav}</div>`;
   }
 
   if (step === 3) {
@@ -2893,7 +2894,14 @@ VIEWS.write = r => {
 function wChips(t, d, text) {
   return (d.words || []).map(w => `<span class="chip ${wUsed(text, w) ? 'used' : ''}">${esc(w)}</span>`).join('');
 }
+function wGrow(el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; }
 document.addEventListener('input', e => {
+  if (e.target.classList && e.target.classList.contains('wpin')) {
+    wGrow(e.target);
+    clearTimeout(UI.wPTimer);
+    UI.wPTimer = setTimeout(() => { const { row, d } = wGet(); if (row && num(row.step, 1) === 2) { wKeepPlan(d); wLocal(row, d); } }, 600);
+    return;
+  }
   if (e.target.id !== 'wtext') return;
   const t = wTasks()[0], row = route().a ? wRow(route().a) : t && wCurrent(t);
   if (!t || !row) return;
@@ -2987,6 +2995,10 @@ Object.assign(ACTS, {
     wKeepPlan(d);
     if (d.words.length < 6) { toast('Выбери 6–8 слов', true); wLocal(row, d); return; }
     if (t.plan.some((p, i) => p.from !== 'gift' && !d.plan[i])) { toast('Заполни все пункты плана', true); wLocal(row, d); return; }
+    if (d.planQ) { // he has seen the question: on he goes, with whatever he changed
+      d.planChecks = (d.planChecks || []).concat([{ at: wNow(), plan: d.plan.slice(), res: 'after question' }]);
+      d.planQ = ''; UI.wIdeas = null; wSave(row, d, 3); render(); window.scrollTo(0, 0); return;
+    }
     wBusy(true);
     const res = await wAsk(t, d, 'plan', { plan: t.plan.map((p, i) => p.t + ': ' + (i === 0 ? (t.gifts[d.gift] || []).join(' — ') : d.plan[i])) });
     wBusy(false);
