@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Рассказ</title>
+<!-- A story from Мастерская, opened from a share link: story.html#<deployment id>.<secret token>.
+     Read-only. Asks the back end only for this one story (action 'story', no app key). -->
+<style>
+  :root { --bg: #FBF8F2; --ink: #1E2230; --muted: #6B7080; --line: #E4DED2; --accent: #B5761B; --card: #FFFFFF; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #15171D; --ink: #E9E6DF; --muted: #9AA0AE; --line: #2C303A; --accent: #E0A84E; --card: #1D2027; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.5 -apple-system, system-ui, 'Segoe UI', sans-serif; }
+  main { max-width: 680px; margin: 0 auto; padding: 40px 20px 64px; }
+  .src { color: var(--accent); font-size: 14px; letter-spacing: .02em; }
+  h1 { font-family: Georgia, 'Times New Roman', serif; font-size: 34px; line-height: 1.2; margin: 8px 0 20px; }
+  .tabs { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; margin-bottom: 8px; }
+  .tabs button { font: inherit; font-size: 15px; border: 0; border-radius: 999px; padding: 6px 14px; background: transparent; color: var(--muted); cursor: pointer; }
+  .tabs button.on { background: var(--ink); color: var(--bg); }
+  .note { color: var(--muted); font-size: 14px; margin: 0 0 24px; }
+  article { font-family: Georgia, 'Times New Roman', serif; font-size: 20px; line-height: 1.75; }
+  article p { margin: 0 0 1em; }
+  .msg { color: var(--muted); padding: 60px 0; text-align: center; }
+  footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<main id="m"><div class="msg">Загружаю рассказ…</div></main>
+<script>
+(async () => {
+  const m = document.getElementById('m');
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const paras = s => String(s || '').split(/\n+/).map(p => p.trim()).filter(Boolean).map(p => '<p>' + esc(p) + '</p>').join('');
+  const fail = () => { m.innerHTML = '<div class="msg">Рассказ не найден. Возможно, ссылку закрыли.</div>'; };
+  const [dep, t] = location.hash.slice(1).split('.');
+  if (!dep || !t || !/^[\w-]+$/.test(dep)) return fail();
+  let s;
+  try {
+    const res = await fetch('https://script.google.com/macros/s/' + dep + '/exec', { method: 'POST', body: JSON.stringify({ action: 'story', t }) });
+    const j = await res.json();
+    if (!j.ok) return fail();
+    s = j.data;
+  } catch (e) { m.innerHTML = '<div class="msg">Не получилось загрузить рассказ. Проверьте интернет и откройте ссылку ещё раз.</div>'; return; }
+  document.title = s.title || 'Рассказ';
+  const two = s.draft && s.draft.trim() !== s.text.trim();
+  const show = which => {
+    document.getElementById('a').innerHTML = paras(which === 'draft' ? s.draft : s.text);
+    document.getElementById('n').textContent = which === 'draft' ? 'Первый вариант — как написал, без единой правки.' : '';
+    document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === which));
+  };
+  m.innerHTML = (s.book ? '<div class="src">По мотивам книги «' + esc(s.book) + '»</div>' : '')
+    + '<h1>' + esc(s.title || 'Рассказ') + '</h1>'
+    + (two ? '<div class="tabs"><button data-v="text">После правки</button><button data-v="draft">Как написал</button></div><p class="note" id="n"></p>' : '<p class="note" id="n" hidden></p>')
+    + '<article id="a"></article>'
+    + '<footer>Написано в «Мастерской»' + (s.date ? ' · ' + esc(s.date.split('-').reverse().join('.')) : '') + '</footer>';
+  m.querySelectorAll('.tabs button').forEach(b => b.onclick = () => show(b.dataset.v));
+  show('text');
+})();
+</script>
+</body>
+</html>

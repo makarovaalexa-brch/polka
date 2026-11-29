@@ -152,6 +152,12 @@ const Mock = (() => {
       (req.names || []).forEach(n => { out[n] = DRIVE + (/^m_/.test(n) ? 'manga_demo/manga/' : 'img/') + n; });
       return out;
     },
+    story: (d, req) => {
+      const row = (d.Texts || []).find(r => r.status === 'done' && (() => { try { return JSON.parse(r.data || '{}').share === req.t; } catch (e) { return false; } })());
+      if (!row || !req.t) throw new Error('Not found');
+      const x = JSON.parse(row.data);
+      return { title: x.title || '', text: x.final || '', draft: ((x.versions || []).find(v => v.k === 'draft') || {}).text || '', book: x.shareBook || '', date: String(row.updated).slice(0, 10) };
+    },
     // Мастерская: canned feedback, so every step can be clicked through without Gemini.
     write: (d, req) => {
       const i = req.input || {};
