@@ -16,7 +16,7 @@ const yes = v => v === true || v === 'true';
 const fmt = n => Number(n).toLocaleString(EN() ? 'en-GB' : 'ru-RU');
 const IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
-const APP_VERSION = 56; // keep equal to the number in sw.js's CACHE name
+const APP_VERSION = 57; // keep equal to the number in sw.js's CACHE name
 
 // The English copy lives at /polka-en/ (outside this app's scope, so phones keep them as two apps)
 // and loads its code from /polka/. It keeps its own storage keys.
@@ -2781,7 +2781,7 @@ function writeTile() {
   const cur = wCurrent(t), done = wRows().filter(r => r.status === 'done');
   if (!cur && !wOpen(t) && !done.length) return '';
   const fresh = !cur && wOpen(t) && !done.some(r => r.task === t.id);
-  const line = cur ? 'Шаг ' + W_STEP_NO[num(cur.step, 1)] + ' из 5 · продолжить' : fresh ? 'Новое задание: «' + t.title + '» · +' + coins(wReward()) : 'Мои тексты: ' + done.length;
+  const line = cur ? (num(cur.step, 1) === 0 ? 'Выбор подарка · продолжить' : 'Шаг ' + W_STEP_NO[num(cur.step, 1)] + ' из 5 · продолжить') : fresh ? 'Новое задание: «' + t.title + '» · +' + coins(wReward()) : 'Мои тексты: ' + done.length;
   return `<a class="tile ${fresh ? 'dark' : 'light'} row" href="#/write" style="gap:14px;flex-direction:row;align-items:center"><span style="font-size:28px">✍️</span>
     <div class="grow"><div class="t">Мастерская</div><div class="small" style="${fresh ? 'color:var(--dark-muted)' : ''}">${esc(line)}</div></div><span class="pill">›</span></a>`;
 }
@@ -2803,6 +2803,16 @@ VIEWS.write = r => {
       <div class="small muted">За готовый текст — +${coins(wReward())}. Около часа работы; все шаги можно сделать за один раз или в разные дни.</div>${mine}</div>`;
   }
   const d = wData(row), step = num(row.step, 1), g = t.gifts[d.gift] || ['', ''];
+  // Back one step (everything he wrote stays) and «start again» (the old attempt stays for his parents, as 'reset').
+  const W_BACK = { 1: 'другой подарок', 2: 'вопросы', 3: 'слова и план', 4: 'черновик', 5: 'подсказки' };
+  const nav = `<div class="row wrap" style="gap:10px;margin-top:4px"><button class="btn ghost small" data-act="wStep" data-s="${step - 1}" style="width:auto">‹ Назад: ${W_BACK[step]}</button>
+    <span class="grow"></span><button class="btn ghost small" data-act="wRestart" style="width:auto">Начать заново</button></div>`;
+  if (row.status !== 'done' && step === 0) {
+    return `<div class="page">${head()}
+      <section class="stack"><h2 style="margin:0">${esc(t.title)}</h2><div class="muted">Можно выбрать другой подарок. Ответы и план останутся — их можно поправить.</div></section>
+      <div class="wgifts">${t.gifts.map((x, i) => `<button class="card stack wgift" data-act="wGift" data-i="${i}" ${i === d.gift ? 'style="border-color:var(--amber);border-width:2px"' : ''}><b>${esc(x[0])}${i === d.gift ? ' · сейчас' : ''}</b><span class="small muted">Условие: ${esc(x[1])}</span></button>`).join('')}</div>
+      <div class="row"><span class="grow"></span><button class="btn ghost small" data-act="wRestart" style="width:auto">Начать заново</button></div></div>`;
+  }
   const giftLine = `<div class="wgiftline"><b>${esc(g[0])}</b> · <span class="muted">условие: ${esc(g[1])}</span></div>`;
 
   if (row.status === 'done' || step >= 6) {
@@ -2815,14 +2825,14 @@ VIEWS.write = r => {
 
   if (step === 1) {
     const qs = t.questions.map((q, i) => `<div class="stack" style="gap:6px"><b>${i + 1}. ${esc(q.q)}</b>
-      ${d.ok && d.ok[i] ? `<div class="wans ok">${esc(d.ans[i])}<span class="pill green">${q.key ? 'Верно' : 'Принято'}</span></div>${d.shown && d.shown[i] ? `<div class="small muted">Ответ: ${esc(q.key)}</div>` : ''}`
+      ${d.ok && d.ok[i] ? `<div class="wans ok">${esc(d.ans[i])}<span class="pill green">${q.key ? 'Верно' : 'Принято'}</span></div><button class="chip" data-act="wRedoAns" data-i="${i}" style="align-self:flex-start">Изменить ответ</button>${d.shown && d.shown[i] ? `<div class="small muted">Ответ: ${esc(q.key)}</div>` : ''}`
         : `<textarea class="field" id="wa${i}" rows="2" autocapitalize="sentences" autocorrect="off" spellcheck="false" placeholder="1–2 предложения">${esc((d.ans || [])[i] || '')}</textarea>${d.hint && d.hint[i] ? `<div class="whint">${esc(d.hint[i])}</div>` : ''}`}</div>`).join('');
     const all = (d.ok || []).filter(Boolean).length === t.questions.length;
     return `<div class="page">${head(1)}${giftLine}
       <section class="stack"><h2 style="margin:0">Как это сделал автор?</h2><div class="muted">Приём недели — <b>${esc(t.trick)}</b>. Прочитай отрывок и ответь на вопросы своими словами.</div></section>
       <blockquote class="wquote">${t.passage.map(p => `<p>${esc(p)}</p>`).join('')}<div class="small muted">${esc(t.src)}</div></blockquote>
       ${qs}
-      ${all ? `<button class="btn" data-act="wStep" data-s="2">Дальше: слова и план ›</button>` : `<button class="btn" data-act="wAns" data-wbusy>Проверить</button>`}</div>`;
+      ${all ? `<button class="btn" data-act="wStep" data-s="2">Дальше: слова и план ›</button>` : `<button class="btn" data-act="wAns" data-wbusy>Проверить</button>`}${nav}</div>`;
   }
 
   if (step === 2) {
@@ -2841,7 +2851,7 @@ VIEWS.write = r => {
         <div class="small muted">Выбрано ${sel.length} из ${t.words.length}</div></section>
       <section class="stack"><h2 style="margin:0">План</h2><div class="muted">Как в книге: подарок с условием, чудо, соблазн, конец. В каждом пункте — несколько слов.</div>
         <div class="wplan">${boxes}</div>${d.planQ ? `<div class="whint">${esc(d.planQ)}</div>` : ''}</section>
-      <button class="btn" data-act="wPlan" data-wbusy>Проверить план</button></div>`;
+      <button class="btn" data-act="wPlan" data-wbusy>Проверить план</button>${nav}</div>`;
   }
 
   if (step === 3) {
@@ -2852,7 +2862,7 @@ VIEWS.write = r => {
       <div class="row wrap" id="wchips" style="gap:6px">${wChips(t, d, text)}</div>
       <textarea class="field wtext" id="wtext" rows="16" autocapitalize="sentences" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="Король подумал и дал Алёше другой подарок…">${esc(text)}</textarea>
       <div class="row"><span class="pill ${n >= t.target[0] ? 'green' : ''}" id="wcount">${n} ${plural(n, 'слово', 'слова', 'слов')} · цель ${t.target[0]}–${t.target[1]}</span><span class="grow"></span>
-        <button class="btn" data-act="wDraft" data-wbusy>Готово — на проверку</button></div></div>`;
+        <button class="btn" data-act="wDraft" data-wbusy>Готово — на проверку</button></div>${nav}</div>`;
   }
 
   if (step === 4) {
@@ -2865,7 +2875,7 @@ VIEWS.write = r => {
       ${r1.question ? `<div class="wfb ask"><div class="tiny muted">Вопрос</div>${esc(r1.question)}</div>` : ''}
       <div class="wprev">${wMark(d.draft, hints.map(h => h.quote))}</div>
       <textarea class="field wtext" id="wtext" rows="16" autocapitalize="sentences" autocorrect="off" autocomplete="off" spellcheck="false">${esc(d.text || d.draft || '')}</textarea>
-      <div class="row"><span class="pill" id="wcount">${wCount(d.text || d.draft)} слов</span><span class="grow"></span><button class="btn" data-act="wFix1" data-wbusy>Исправил — дальше</button></div></div>`;
+      <div class="row"><span class="pill" id="wcount">${wCount(d.text || d.draft)} слов</span><span class="grow"></span><button class="btn" data-act="wFix1" data-wbusy>Исправил — дальше</button></div>${nav}</div>`;
   }
 
   // step 5: corrections with answers
@@ -2878,7 +2888,7 @@ VIEWS.write = r => {
     ${!r2.error && !fixes.length ? `<div class="wfb good">Ошибок больше не видно.</div>` : ''}
     <input class="field" id="wtitle" value="${esc(d.title || g[0])}" placeholder="Название">
     <textarea class="field wtext" id="wtext" rows="16" autocapitalize="sentences" autocorrect="off" autocomplete="off" spellcheck="false">${esc(d.text || '')}</textarea>
-    <div class="row"><span class="pill" id="wcount">${wCount(d.text)} слов</span><span class="grow"></span><button class="btn amber" data-act="wFinal">В чистовик · +${coins(wReward())}</button></div></div>`;
+    <div class="row"><span class="pill" id="wcount">${wCount(d.text)} слов</span><span class="grow"></span><button class="btn amber" data-act="wFinal">В чистовик · +${coins(wReward())}</button></div>${nav}</div>`;
 };
 function wChips(t, d, text) {
   return (d.words || []).map(w => `<span class="chip ${wUsed(text, w) ? 'used' : ''}">${esc(w)}</span>`).join('');
@@ -2898,7 +2908,13 @@ function wGet() { const t = wTasks()[0]; const r = route(); const row = r.a ? wR
 
 Object.assign(ACTS, {
   wGift: el => {
-    const t = wTasks()[0]; if (!t || wCurrent(t)) return;
+    const t = wTasks()[0]; if (!t) return;
+    const cur = wCurrent(t);
+    if (cur) { // choosing again after «Назад»
+      if (num(cur.step, 1) !== 0) return;
+      const d = wData(cur); d.gift = Number(el.dataset.i);
+      wSave(cur, d, 1); render(); window.scrollTo(0, 0); return;
+    }
     const row = { id: rid(), task: t.id, book_id: t.book, started: wNow() };
     wSave(row, { gift: Number(el.dataset.i), ans: ['', '', ''], ok: [false, false, false], hint: ['', '', ''], tries: [0, 0, 0], shown: [false, false, false], words: [], plan: ['', '', '', ''], versions: [] }, 1);
     location.hash = '#/write'; render();
@@ -2906,6 +2922,12 @@ Object.assign(ACTS, {
   wStep: el => {
     const { t, row, d } = wGet(); if (!row) return;
     const s = Number(el.dataset.s);
+    // Whatever is on the screen goes with him, back or forward.
+    const tx = $('#wtext'), ti = $('#wtitle');
+    if (tx) d.text = tx.value; if (ti) d.title = ti.value.trim();
+    if ($('#wp1')) wKeepPlan(d);
+    t.questions.forEach((q, i) => { const a = $('#wa' + i); if (a) d.ans[i] = a.value.trim(); });
+    UI.wIdeas = null;
     if (s === 2 && !d.plan[2]) d.plan[2] = d.ans[2] || '';
     wSave(row, d, s); render(); window.scrollTo(0, 0);
   },
@@ -2927,6 +2949,20 @@ Object.assign(ACTS, {
       else d.hint[i] = (x && x.hint) || t.questions[i].look || 'Добавь ещё одно предложение.';
     });
     wSave(row, d, 1); render();
+  },
+  wRedoAns: el => {
+    const { row, d } = wGet(); if (!row) return;
+    const i = Number(el.dataset.i);
+    d.ok[i] = false; d.shown[i] = false; d.hint[i] = ''; d.tries[i] = 0;
+    wSave(row, d, 1); render();
+  },
+  wRestart: () => openSheet(`<h3>Начать заново?</h3><div class="muted">Начнёшь с выбора подарка, всё с чистого листа. То, что уже сделано, родители смогут посмотреть.</div>
+      <div class="row" style="justify-content:flex-end;gap:10px"><button class="btn ghost" data-act="closeSheet">Отмена</button><button class="btn" data-act="wRestartOk">Начать заново</button></div>`, true),
+  wRestartOk: () => {
+    closeSheet();
+    const { row, d } = wGet(); if (!row || row.status === 'done') return;
+    save([{ t: 'Texts', rows: [Object.assign(wRowRecord(row, d, num(row.step, 1), 'reset'), { task: String(row.task).split(':')[0] + ':reset' })] }]);
+    UI.wIdeas = null; location.hash = '#/write'; render(); window.scrollTo(0, 0);
   },
   wWord: el => {
     const { row, d } = wGet(); if (!row) return;
