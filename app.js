@@ -16,7 +16,7 @@ const yes = v => v === true || v === 'true';
 const fmt = n => Number(n).toLocaleString(EN() ? 'en-GB' : 'ru-RU');
 const IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
-const APP_VERSION = 58; // keep equal to the number in sw.js's CACHE name
+const APP_VERSION = 59; // keep equal to the number in sw.js's CACHE name
 
 // The English copy lives at /polka-en/ (outside this app's scope, so phones keep them as two apps)
 // and loads its code from /polka/. It keeps its own storage keys.
@@ -312,7 +312,7 @@ async function load() {
       UI.check = {}; UI.test = null;
       store.set('reset_at', resetAt);
     }
-    if (!OUTBOX.length) { D = fresh; saveCache(); }
+    if (!OUTBOX.length) { const keep = wKeepLocal(fresh); D = fresh; saveCache(); if (keep.length) save([{ t: 'Texts', rows: keep }]); }
     flush();
   } catch (e) {
     if (!D || !Object.keys(BOOKS).length) { $('#view').innerHTML = '<div class="page"><div class="card">Не получилось загрузить данные. Проверь интернет и открой приложение ещё раз.<br><br><span class="small muted">' + esc(e.message) + '</span></div></div>'; return; }
@@ -2753,7 +2753,36 @@ function wSave(row, d, step, status, ops) {
 }
 function wLocal(row, d) {
   const i = (D.texts || []).findIndex(r => r.id === row.id);
-  if (i > -1) { D.texts[i] = Object.assign({}, D.texts[i], { data: JSON.stringify(d) }); saveCache(); }
+  if (i > -1) { D.texts[i] = Object.assign({}, D.texts[i], { data: JSON.stringify(d), localAt: Date.now() }); saveCache(); }
+  // Backed up to the Sheet too, at most every 20 seconds while he types.
+  if (Date.now() - (UI.wSentAt || 0) > 20000) wBackup();
+}
+/** Sends what is on this device for his current text to the Sheet (same step, same status). */
+function wBackup() {
+  const t = wTasks()[0], row = route().a ? wRow(route().a) : t && wCurrent(t);
+  if (!row || row.status === 'done') return;
+  const d = wData(row), tx = $('#wtext'), ti = $('#wtitle');
+  if (tx) d.text = tx.value; if (ti) d.title = ti.value.trim();
+  if ($('#wp1')) wKeepPlan(d);
+  if (!row.localAt && JSON.stringify(d) === row.data) return; // nothing new on this device
+  UI.wSentAt = Date.now();
+  save([{ t: 'Texts', rows: [wRowRecord(row, d, num(row.step, 1), row.status)] }]);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && D && route().name === 'write') wBackup(); });
+/** On opening the app: rows this device changed after the Sheet last saw them keep this device's version. */
+function wKeepLocal(fresh) {
+  const loc = (D && D.texts) || [], keep = [];
+  (fresh.texts || []).forEach((r, i) => {
+    const l = loc.find(x => x.id === r.id);
+    if (!l || l.data === r.data || String(r.status) === 'done') return;
+    const srv = Date.parse(String(r.updated)) || 0;
+    // Versions before 59 kept typing on the device without a time: keep the device's text if it is longer.
+    if (!l.localAt) { if (String(wData(l).text || '').length <= String(wData(r).text || '').length) return; }
+    else if (l.localAt <= srv) return;
+    fresh.texts[i] = Object.assign({}, r, { data: l.data, localAt: l.localAt });
+    keep.push(wRowRecord(r, wData(l), num(r.step, 1), r.status));
+  });
+  return keep;
 }
 function wCtx(t, d) {
   const g = t.gifts[d.gift] || [];
