@@ -16,7 +16,7 @@ const yes = v => v === true || v === 'true';
 const fmt = n => Number(n).toLocaleString(EN() ? 'en-GB' : 'ru-RU');
 const IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
-const APP_VERSION = 62; // keep equal to the number in sw.js's CACHE name
+const APP_VERSION = 63; // keep equal to the number in sw.js's CACHE name
 
 // The English copy lives at /polka-en/ (outside this app's scope, so phones keep them as two apps)
 // and loads its code from /polka/. It keeps its own storage keys.
@@ -3086,6 +3086,8 @@ Object.assign(ACTS, {
     const res = await wAsk(t, d, 'structure', { text });
     wBusy(false);
     d.r1s = res || { error: true };
+    // Only places really in his text, and not where a sentence already ends.
+    if (res && res.spots) res.spots = res.spots.filter(x => { const i = x && x.quote ? text.indexOf(x.quote) : -1; return i > -1 && !/^\s*[.!?…\n]/.test(text.slice(i + x.quote.length)) && !/[.!?…]\s*$/.test(x.quote); });
     wSave(row, d, 4); render(); window.scrollTo(0, 0);
   },
   wStruct: async () => {
@@ -3098,6 +3100,7 @@ Object.assign(ACTS, {
     const res = await wAsk(t, d, 'notes', { text });
     wBusy(false);
     d.r2n = res || { error: true };
+    if (res && res.notes) res.notes = res.notes.filter(x => x && x.quote && text.indexOf(x.quote) > -1);
     wSave(row, d, 5); render(); window.scrollTo(0, 0);
   },
   // A note tapped: its words are selected in the text (and scrolled to).
