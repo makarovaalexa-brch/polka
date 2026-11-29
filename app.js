@@ -16,7 +16,7 @@ const yes = v => v === true || v === 'true';
 const fmt = n => Number(n).toLocaleString(EN() ? 'en-GB' : 'ru-RU');
 const IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
-const APP_VERSION = 59; // keep equal to the number in sw.js's CACHE name
+const APP_VERSION = 60; // keep equal to the number in sw.js's CACHE name
 
 // The English copy lives at /polka-en/ (outside this app's scope, so phones keep them as two apps)
 // and loads its code from /polka/. It keeps its own storage keys.
@@ -2850,6 +2850,7 @@ VIEWS.write = r => {
     return `<div class="page">${head()}
       <article class="wpage"><div class="small" style="color:var(--amber-ink)">Мои тексты · №${n || 1} · «${esc((BOOKS[row.book_id] || {}).short || '')}» · ${dateRu(row.updated)}</div>
         <h2>${esc(d.title || g[0])}</h2>${wParas(d.final).map(p => `<p>${esc(p)}</p>`).join('')}</article>
+      <button class="btn ghost" data-act="wShare" data-id="${row.id}" style="align-self:flex-start;width:auto">Поделиться</button>
       ${d.paid ? `<div class="small muted">+${coins(d.paid)} · приём «${esc(t.trick)}» — в коллекции.</div>` : ''}${mine}</div>`;
   }
 
@@ -2987,6 +2988,15 @@ Object.assign(ACTS, {
     });
     wSave(row, d, 1); render();
   },
+  // His finished story, as text: the iPad's share sheet (Messages, WhatsApp, Mail, Notes…), or copied where there is none.
+  wShare: async el => {
+    const row = wRow(el.dataset.id); if (!row) return;
+    const d = wData(row), t = wTask(row.task) || {}, b = BOOKS[row.book_id] || {};
+    const title = d.title || ((t.gifts || [])[d.gift] || [])[0] || 'Мой рассказ';
+    const text = title + '\n\n' + wParas(d.final || d.text).join('\n\n') + '\n\n' + (b.short ? '(По мотивам книги «' + b.short + '».)' : '');
+    if (navigator.share) { try { await navigator.share({ title, text }); } catch (e) { /* closed the share sheet */ } return; }
+    try { await navigator.clipboard.writeText(text); toast('Текст скопирован — его можно вставить в сообщение'); } catch (e) { prompt('Текст:', text); }
+  },
   wRedoAns: el => {
     const { row, d } = wGet(); if (!row) return;
     const i = Number(el.dataset.i);
@@ -3122,6 +3132,7 @@ VIEWS.wpar = r => {
   const box = (title, html) => `<section class="stack" style="gap:6px;padding-top:14px;border-top:1px solid var(--line)"><h3 style="margin:0">${title}</h3>${html}</section>`;
   return `<div class="page white full"><header class="head">${backBtn('parent')}<h1>${esc(d.title || t.title)}</h1></header>
     <div class="small muted">${esc(t.title)} · начат ${dateRu(row.started)} · ${row.status === 'done' ? 'готов ' + dateRu(row.updated) : 'шаг ' + W_STEP_NO[num(row.step, 1)] + ' из 5'}</div>
+    ${row.status === 'done' ? `<button class="btn ghost" data-act="wShare" data-id="${row.id}" style="align-self:flex-start;width:auto">Поделиться рассказом</button>` : ''}
     ${box('Подарок', `<div><b>${esc(g[0])}</b> — ${esc(g[1])}</div>`)}
     ${box('Шаг 1 · ответы на вопросы', t.questions.map((q, i) => `<div><b class="small">${esc(q.q)}</b><div>${esc((d.ans || [])[i] || '—')} ${(d.ok || [])[i] ? `<span class="pill green">${(d.shown || [])[i] ? 'показан ответ' : num((d.tries || [])[i], 0) ? 'со 2-й попытки' : 'принято'}</span>` : ''}</div></div>`).join('')
       + ((d.checks || []).filter(c => Array.isArray(c.res)).length ? `<details><summary class="small muted">Все попытки и подсказки</summary>${d.checks.map(c => `<div class="small">${esc(c.at)}: ${Array.isArray(c.res) ? c.res.map((x, i) => (x.ok ? '✓' : '✗ «' + esc(x.hint) + '»') + ' ' + esc(c.ans[i] || '')).join(' | ') : 'проверка не работала'}</div>`).join('')}</details>` : ''))}
