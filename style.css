@@ -335,3 +335,25 @@ input.field { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px 
 .wdiff del { color: #B42318; }
 .wdiff ins { color: #146B43; background: #E3F5EC; text-decoration: none; }
 @media (max-width: 560px) { .wgifts, .wplan { grid-template-columns: 1fr; } }
+
+/* Мастерская: the text with notes beside it; «Мои ошибки» */
+.wedit { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; align-items: start; }
+.wedit > .wmain { order: 1; }
+.wedit > .wside { order: 2; position: sticky; top: 12px; gap: 8px; max-height: calc(100vh - 24px); overflow: auto; }
+@media (max-width: 760px) { .wedit { grid-template-columns: 1fr; } .wedit > .wside { order: 0; position: static; max-height: none; } }
+.wauto { overflow: hidden; resize: none; min-height: 320px; line-height: 1.6; font-size: 18px; }
+.wnote { display: block; width: 100%; text-align: left; font: inherit; font-size: 15px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; }
+.wnote.gone { opacity: .45; text-decoration: line-through; }
+.wtabs { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 999px; align-self: flex-start; }
+.wtabs button { font: inherit; font-size: 15px; border: 0; border-radius: 999px; padding: 6px 14px; background: transparent; color: var(--muted); cursor: pointer; }
+.wtabs button.on { background: var(--ink); color: var(--bg, #FFFFFF); }
+.wfixrow { padding: 6px 0; border-top: 1px solid var(--line); }
+.wfixw { color: var(--ink); font-weight: 600; }
+.dctx { font-family: Georgia, 'Times New Roman', serif; font-size: 24px; line-height: 1.5; }
+.dgap { display: inline-block; min-width: 3em; border-bottom: 2px solid var(--ink); color: transparent; }
+.dopts { display: flex; flex-wrap: wrap; gap: 10px; }
+.dopts.col { flex-direction: column; }
+.dopt { font: inherit; font-size: 20px; padding: 12px 18px; border-radius: 14px; border: 2px solid var(--line); background: var(--card); color: inherit; cursor: pointer; text-align: left; }
+.dopt.right { border-color: #2E9E5B; background: rgba(46, 158, 91, .12); }
+.dopt.wrong { border-color: #D0443A; background: rgba(208, 68, 58, .10); }
+.dopt.off { opacity: .5; }

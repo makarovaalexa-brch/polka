@@ -16,7 +16,7 @@ const yes = v => v === true || v === 'true';
 const fmt = n => Number(n).toLocaleString(EN() ? 'en-GB' : 'ru-RU');
 const IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
-const APP_VERSION = 61; // keep equal to the number in sw.js's CACHE name
+const APP_VERSION = 62; // keep equal to the number in sw.js's CACHE name
 
 // The English copy lives at /polka-en/ (outside this app's scope, so phones keep them as two apps)
 // and loads its code from /polka/. It keeps its own storage keys.
@@ -129,8 +129,8 @@ function saveCache() { store.set('cache', D); }
 
 /* Writes go into an outbox first (so nothing is lost without wifi) and are sent in order.
    Each op is applied to the local copy straight away. */
-const KEYS = { Progress: 'book_id', Checks: 'id', Words: 'key', Ledger: 'id', Bugs: 'id', Texts: 'id' };
-const LOCAL = { Progress: 'progress', Checks: 'checks', Words: 'words', Ledger: 'ledger', Bugs: 'bugs', Texts: 'texts' };
+const KEYS = { Progress: 'book_id', Checks: 'id', Words: 'key', Ledger: 'id', Bugs: 'id', Texts: 'id', Drills: 'id' };
+const LOCAL = { Progress: 'progress', Checks: 'checks', Words: 'words', Ledger: 'ledger', Bugs: 'bugs', Texts: 'texts', Drills: 'drills' };
 const OUTBOX = store.get('outbox', []);
 
 function save(ops, settings) {
@@ -518,7 +518,7 @@ function render() {
 function afterRender(r) {
   if (r.name === 'read') layoutReader(true);
   if (r.name === 'mread') { mAttach(); mShow(); }
-  document.querySelectorAll('.wpin').forEach(wGrow);
+  document.querySelectorAll('.wpin, .wauto').forEach(wGrow);
   hydrate();
 }
 window.addEventListener('hashchange', () => { if (typeof TTS !== 'undefined' && TTS.on) ttsStop(); closeSheet(); render(); window.scrollTo(0, 0); });
@@ -678,7 +678,7 @@ VIEWS.home = () => {
         <div class="bar green"><i style="width:${Math.round(qDone / q.length * 100)}%"></i></div>
         <div class="small muted">${nextQ ? esc(nextQ.text.split('.')[0]) + ' · +' + coins(nextQ.r) : L('Все задания выполнены', 'All quests done')}</div></a>
     </div>
-    ${writeTile()}
+    ${writeTile()}${drillTile()}
     ${mangaOn() ? mangaTile() : ''}
   </div>`;
 };
@@ -2394,7 +2394,7 @@ VIEWS.parent = () => {
       ${step('Вся книга (финальная проверка)', 'final_pct', 10, 0, 200, v => '+' + v + '% от глав')}
       ${step('Раунд Блица (за 20+ верных вдвое)', 'blitz_reward', 1, 0, 10, v => coins(v))}
       ${step('Блиц-неделя: бонус за 7 дней из 7', 'blitz_week', 5, 0, 60, () => bzWeekTiers().map(([n, r]) => n + ' дн. +' + r).join(' · '))}
-      ${wTasks().length ? step('Готовый текст в Мастерской', 'write_reward', 5, 0, 100, v => coins(v)) : ''}
+      ${wTasks().length ? step('Готовый текст в Мастерской', 'write_reward', 5, 0, 100, v => coins(v)) + step('Тренировка «Мои ошибки» (раз в день)', 'drill_reward', 1, 0, 30, v => coins(v)) : ''}
       <div class="grid4" style="grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:14px">${[[-2, 'на 2+ года проще'], [-1, 'на год проще'], [0, 'его уровень'], [1, 'на год сложнее'], [2, 'на 2 года сложнее (предел)']].map(([d, l]) => `<div class="fact" style="text-align:center"><b>×${ru(MULT[String(d)])}</b><span class="tiny muted">${l}</span></div>`).join('')}</div>
       <div class="stepper"><span class="grow">Обмен на экранное время</span><button class="btn small ${screenOn() ? 'ghost' : ''}" data-act="toggleScreen" style="width:auto">${screenOn() ? 'Выключить' : 'Включить'}</button></div>
       <div class="stepper"><span class="grow">Манга за монеты</span><button class="btn small ${yes(s.manga_on) ? 'ghost' : ''}" data-act="toggleManga" style="width:auto">${yes(s.manga_on) ? 'Выключить' : 'Включить'}</button></div>
@@ -2834,7 +2834,7 @@ VIEWS.write = r => {
   }
   const d = wData(row), step = num(row.step, 1), g = t.gifts[d.gift] || ['', ''];
   // Back one step (everything he wrote stays) and «start again» (the old attempt stays for his parents, as 'reset').
-  const W_BACK = { 1: 'другой подарок', 2: 'вопросы', 3: 'слова и план', 4: 'черновик', 5: 'подсказки' };
+  const W_BACK = { 1: 'другой подарок', 2: 'вопросы', 3: 'слова и план', 4: 'черновик', 5: 'абзацы' };
   const nav = `<div class="row wrap" style="gap:10px;margin-top:4px"><button class="btn ghost small" data-act="wStep" data-s="${step - 1}" style="width:auto">‹ Назад: ${W_BACK[step]}</button>
     <span class="grow"></span><button class="btn ghost small" data-act="wRestart" style="width:auto">Начать заново</button></div>`;
   if (row.status !== 'done' && step === 0) {
@@ -2847,10 +2847,16 @@ VIEWS.write = r => {
 
   if (row.status === 'done' || step >= 6) {
     const n = done.findIndex(x => x.id === row.id) + 1;
+    // The first draft, exactly as he typed it, is kept and can be shown instead of the edited text.
+    const first = ((d.versions || []).find(v => v.k === 'draft') || {}).text || '';
+    const two = first && first.trim() !== String(d.final || '').trim(), raw = two && UI.wView === 'draft';
+    const dn = (D.drills || []).filter(x => x.text_id === row.id).length;
     return `<div class="page">${head()}
+      ${two ? `<div class="wtabs"><button class="${raw ? '' : 'on'}" data-act="wView" data-v="final">После правки</button><button class="${raw ? 'on' : ''}" data-act="wView" data-v="draft">Как написал</button></div>` : ''}
       <article class="wpage"><div class="small" style="color:var(--amber-ink)">Мои тексты · №${n || 1} · «${esc((BOOKS[row.book_id] || {}).short || '')}» · ${dateRu(row.updated)}</div>
-        <h2>${esc(d.title || g[0])}</h2>${wParas(d.final).map(p => `<p>${esc(p)}</p>`).join('')}</article>
-      <button class="btn ghost" data-act="wShare" data-id="${row.id}" style="align-self:flex-start;width:auto">Поделиться ссылкой</button>
+        <h2>${esc(d.title || g[0])}</h2>${wParas(raw ? first : d.final).map(p => `<p>${esc(p)}</p>`).join('')}</article>
+      <div class="row wrap" style="gap:10px"><button class="btn ghost" data-act="wShare" data-id="${row.id}" style="width:auto">Поделиться ссылкой</button>
+        ${dn ? `<a class="btn ghost" href="#/wfix/${row.id}" style="width:auto">Разбор ошибок · ${dn}</a>` : ''}</div>
       ${d.paid ? `<div class="small muted">+${coins(d.paid)} · приём «${esc(t.trick)}» — в коллекции.</div>` : ''}${mine}</div>`;
   }
 
@@ -2877,7 +2883,7 @@ VIEWS.write = r => {
         <div class="tiny muted">В книге: ${esc(p.book)}</div></div>`;
     }).join('');
     return `<div class="page">${head(2)}${giftLine}
-      <section class="stack"><h2 style="margin:0">Мои слова</h2><div class="muted">Выбери 6–8 слов и оборотов из книги — их надо будет использовать в тексте.</div>
+      <section class="stack"><h2 style="margin:0">Мои слова</h2><div class="muted">Можешь выбрать до восьми слов и оборотов из книги и попробовать вставить их в текст. Это не обязательно.</div>
         <div class="row wrap" style="gap:8px">${t.words.map(w => `<button class="chip ${sel.indexOf(w) > -1 ? 'on' : ''}" data-act="wWord" data-w="${esc(w)}">${esc(w)}</button>`).join('')}</div>
         <div class="small muted">Выбрано ${sel.length} из ${t.words.length}</div></section>
       <section class="stack"><h2 style="margin:0">План</h2><div class="muted">Как в книге: подарок с условием, чудо, соблазн, конец. В каждом пункте — несколько слов.</div>
@@ -2896,31 +2902,36 @@ VIEWS.write = r => {
         <button class="btn" data-act="wDraft" data-wbusy>Готово — на проверку</button></div>${nav}</div>`;
   }
 
+  // Step 4: only sentences and paragraphs. Step 5: the iPad's spell checker underlines words; the notes are what it cannot see.
+  // The text is on the screen once; a note, tapped, selects its place in the text.
+  const editor = (side, spell, btns) => `<div class="wedit"><aside class="wside stack">${side}</aside><div class="wmain stack" style="gap:10px">
+      ${step === 5 ? `<input class="field" id="wtitle" value="${esc(d.title || g[0])}" placeholder="Название">` : ''}
+      <textarea class="field wtext wauto" id="wtext" rows="16" autocapitalize="sentences" autocorrect="off" autocomplete="off" spellcheck="${spell}">${esc(d.text || d.draft || '')}</textarea>
+      <div class="row"><span class="pill" id="wcount">${wCount(d.text || d.draft)} слов</span><span class="grow"></span>${btns}</div>${nav}</div></div>`;
+  const note = (type, quote, text) => `<button class="wnote ${wHas(d.text || d.draft, quote) ? '' : 'gone'}" data-act="wGo" data-q="${esc(quote)}"><div class="tiny muted">${esc(type)}</div>«${esc(quote)}» — ${esc(text)}</button>`;
+
   if (step === 4) {
-    const r1 = d.r1 || {}, hints = r1.hints || [];
+    const r = d.r1s || {}, spots = r.spots || [];
     return `<div class="page">${head(4)}${giftLine}
-      <section class="stack"><h2 style="margin:0">Правка</h2><div class="muted">Подсказки показывают, где искать. Исправь сам прямо в тексте.</div></section>
-      ${r1.error ? `<div class="whint">Проверка сейчас не получилась. Перечитай текст и исправь, что заметишь.</div>` : ''}
-      ${r1.strength ? `<div class="wfb good"><div class="tiny muted">Получилось</div>${esc(r1.strength)}</div>` : ''}
-      ${hints.map((h, i) => `<div class="wfb fix"><div class="tiny muted">${i + 1} · ${esc(h.type)}</div>«${esc(h.quote)}» — ${esc(h.hint)}</div>`).join('')}
-      ${r1.question ? `<div class="wfb ask"><div class="tiny muted">Вопрос</div>${esc(r1.question)}</div>` : ''}
-      <div class="wprev">${wMark(d.draft, hints.map(h => h.quote))}</div>
-      <textarea class="field wtext" id="wtext" rows="16" autocapitalize="sentences" autocorrect="off" autocomplete="off" spellcheck="false">${esc(d.text || d.draft || '')}</textarea>
-      <div class="row"><span class="pill" id="wcount">${wCount(d.text || d.draft)} слов</span><span class="grow"></span><button class="btn" data-act="wFix1" data-wbusy>Исправил — дальше</button></div>${nav}</div>`;
+      <section class="stack"><h2 style="margin:0">Абзацы и точки</h2><div class="muted">Пока только это: раздели текст на предложения и абзацы. Ошибки в словах — на следующем шаге.</div></section>
+      ${editor(`${r.error ? '<div class="whint">Проверка сейчас не получилась. Перечитай текст сам: где кончается мысль — точка, где новое место или время — новый абзац.</div>' : ''}
+        ${spots.length ? '<div class="small muted">Нажми на заметку — покажу это место в тексте.</div>' + spots.map(x => note(x.kind === 'абзац' ? 'Новый абзац' : 'Точка', x.quote, x.note)).join('') : r.error ? '' : '<div class="wfb good">Текст уже хорошо разделён.</div>'}
+        <div class="small muted">Новый абзац — нажми «ввод» (Enter) перед первым словом.</div>`,
+        'false', `<button class="btn" data-act="wStruct" data-wbusy>Дальше: правка ›</button>`)}</div>`;
   }
 
-  // step 5: corrections with answers
-  const r2 = d.r2 || {}, fixes = r2.fixes || [];
-  return `<div class="page">${head(4)}${giftLine}
-    <section class="stack"><h2 style="margin:0">Второй проход</h2><div class="muted">Здесь то, что трудно найти самому, — уже с ответом. Исправь в тексте и дай ему название.</div></section>
-    ${r2.error ? `<div class="whint">Проверка сейчас не получилась. Можно сразу сделать чистовик.</div>` : ''}
-    ${(r2.fixed || []).length ? `<div class="wfb good"><div class="tiny muted">Исправлено</div>${r2.fixed.map(esc).join(' · ')}</div>` : ''}
-    ${fixes.map(f => `<div class="wfb fix"><div class="tiny muted">${esc(f.type)}</div>«<span class="wbad">${esc(f.wrong)}</span>» → «<span class="wgood">${esc(f.right)}</span>». ${esc(f.why || '')}</div>`).join('')}
-    ${!r2.error && !fixes.length ? `<div class="wfb good">Ошибок больше не видно.</div>` : ''}
-    <input class="field" id="wtitle" value="${esc(d.title || g[0])}" placeholder="Название">
-    <textarea class="field wtext" id="wtext" rows="16" autocapitalize="sentences" autocorrect="off" autocomplete="off" spellcheck="false">${esc(d.text || '')}</textarea>
-    <div class="row"><span class="pill" id="wcount">${wCount(d.text)} слов</span><span class="grow"></span><button class="btn amber" data-act="wFinal">В чистовик · +${coins(wReward())}</button></div>${nav}</div>`;
+  // step 5
+  const rn = d.r2n || {}, notes = rn.notes || [];
+  return `<div class="page">${head(5)}${giftLine}
+    <section class="stack"><h2 style="margin:0">Правка</h2><div class="muted">Красным подчёркнуты слова с ошибками: нажми на слово — iPad предложит, как правильно. Заметки — то, чего проверка не видит.</div></section>
+    ${editor(`${rn.error ? '<div class="whint">Проверка сейчас не получилась. Исправь, что подчёркнуто, и перечитай текст.</div>' : ''}
+      ${rn.strength ? `<div class="wfb good"><div class="tiny muted">Получилось</div>${esc(rn.strength)}</div>` : ''}
+      ${notes.map(x => note(x.type, x.quote, x.note)).join('')}
+      ${rn.question ? `<div class="wfb ask"><div class="tiny muted">Вопрос</div>${esc(rn.question)}</div>` : ''}
+      <div class="small muted">Править всё не обязательно. Что останется — потренируем потом в «Моих ошибках».</div>`,
+      'true', `<button class="btn amber" data-act="wFinal">Готово · +${coins(wReward())}</button>`)}</div>`;
 };
+const wHas = (text, q) => !q || String(text || '').indexOf(q) > -1;
 function wChips(t, d, text) {
   return (d.words || []).map(w => `<span class="chip ${wUsed(text, w) ? 'used' : ''}">${esc(w)}</span>`).join('');
 }
@@ -2938,6 +2949,8 @@ document.addEventListener('input', e => {
   const d = wData(row), text = e.target.value, n = wCount(text);
   const c = $('#wcount');
   if (c) { c.textContent = num(row.step, 1) === 3 ? n + ' ' + plural(n, 'слово', 'слова', 'слов') + ' · цель ' + t.target[0] + '–' + t.target[1] : n + ' слов'; c.classList.toggle('green', num(row.step, 1) === 3 && n >= t.target[0]); }
+  document.querySelectorAll('.wnote').forEach(b => b.classList.toggle('gone', !wHas(text, b.dataset.q)));
+  if (e.target.classList.contains('wauto')) wGrow(e.target);
   const ch = $('#wchips'); if (ch) ch.innerHTML = wChips(t, d, text);
   clearTimeout(UI.wTimer);
   UI.wTimer = setTimeout(() => { d.text = text; wLocal(row, d); }, 600);
@@ -3046,7 +3059,6 @@ Object.assign(ACTS, {
   wPlan: async () => {
     const { t, row, d } = wGet(); if (!row || UI.wBusy) return;
     wKeepPlan(d);
-    if (d.words.length < 6) { toast('Выбери 6–8 слов', true); wLocal(row, d); return; }
     if (t.plan.some((p, i) => p.from !== 'gift' && !d.plan[i])) { toast('Заполни все пункты плана', true); wLocal(row, d); return; }
     if (d.planQ) { // he has seen the question: on he goes, with whatever he changed
       d.planChecks = (d.planChecks || []).concat([{ at: wNow(), plan: d.plan.slice(), res: 'after question' }]);
@@ -3071,11 +3083,35 @@ Object.assign(ACTS, {
     d.versions.push({ k: 'draft', at: wNow(), text });
     wSave(row, d, 3);
     wBusy(true);
-    const res = await wAsk(t, d, 'review1', { text, words: d.words });
+    const res = await wAsk(t, d, 'structure', { text });
     wBusy(false);
-    d.r1 = res || { error: true };
+    d.r1s = res || { error: true };
     wSave(row, d, 4); render(); window.scrollTo(0, 0);
   },
+  wStruct: async () => {
+    const { t, row, d } = wGet(); if (!row || UI.wBusy) return;
+    const text = ($('#wtext') || {}).value || d.text || d.draft;
+    d.text = text;
+    d.versions.push({ k: 'struct', at: wNow(), text });
+    wSave(row, d, 4);
+    wBusy(true);
+    const res = await wAsk(t, d, 'notes', { text });
+    wBusy(false);
+    d.r2n = res || { error: true };
+    wSave(row, d, 5); render(); window.scrollTo(0, 0);
+  },
+  // A note tapped: its words are selected in the text (and scrolled to).
+  wGo: el => {
+    const ta = $('#wtext'), q = el.dataset.q; if (!ta || !q) return;
+    const i = ta.value.indexOf(q);
+    if (i < 0) { toast('Этого места больше нет — похоже, ты его уже исправил'); return; }
+    ta.focus({ preventScroll: true });
+    ta.setSelectionRange(i, i + q.length);
+    const y = ta.getBoundingClientRect().top + window.scrollY + ta.scrollHeight * (i / Math.max(1, ta.value.length)) - 160;
+    window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+  },
+  wView: el => { UI.wView = el.dataset.v; render(); },
+  wDeck: el => { const row = wRow(el.dataset.id); if (row) wMakeDeck(row, true); },
   wFix1: async () => {
     const { t, row, d } = wGet(); if (!row || UI.wBusy) return;
     const text = ($('#wtext') || {}).value || d.text || d.draft;
@@ -3100,11 +3136,134 @@ Object.assign(ACTS, {
     if (!paid) d.paid = wReward();
     wSave(row, d, 6, 'done', ops);
     if (!paid) toast('+' + coins(wReward()));
+    wMakeDeck(wRow(row.id));
     location.hash = '#/write/' + row.id; render(); window.scrollTo(0, 0);
   },
   wPar: el => { location.hash = '#/wpar/' + el.dataset.id; },
+  dAns: el => {
+    const s = UI.dr; if (!s || s.picked != null) return;
+    const x = (D.drills || []).find(y => y.id === s.q[s.i]); if (!x) return;
+    const k = Number(el.dataset.k), ok = s.opts[k] === x.r, td = today();
+    s.picked = k;
+    const upd = Object.assign({}, x);
+    if (ok) {
+      if (!s.again[x.id]) s.first++;
+      // A day counts only if he got it right first time that day; after 1 day it comes back tomorrow, after 2 in three days.
+      if (String(x.last) !== td && !s.again[x.id]) { upd.days = num(x.days, 0) + 1; upd.last = td; }
+      upd.due = num(upd.days, 0) >= 3 ? '' : addDays(td, num(upd.days, 0) >= 2 ? 3 : 1);
+    } else {
+      upd.due = td;
+      if (!s.again[x.id]) { s.again[x.id] = 1; s.q.push(x.id); } // once more at the end
+    }
+    const ops = [{ t: 'Drills', rows: [upd].concat(ok && num(upd.days, 0) >= 3 && !drLearnt(x) ? drExtras(x.pattern) : []) }];
+    save(ops); render();
+  },
+  dNext: () => {
+    const s = UI.dr; if (!s) return;
+    s.i++; s.picked = null;
+    if (s.i >= s.q.length && s.q.length && !(D.ledger || []).some(l => l.kind === 'drill' && l.ref === s.day)) {
+      const c = num(S().drill_reward, 5);
+      if (c > 0) { save([ledger('drill', c, s.day, 'Мои ошибки')]); toast('+' + coins(c)); }
+    }
+    render(); window.scrollTo(0, 0);
+  },
 });
 function wKeepPlan(d) { [1, 2, 3].forEach(i => { const el = $('#wp' + i); if (el) d.plan[i] = el.value.trim(); }); }
+
+// ---------------------------------------------------------------- «Мои ошибки» ---
+/* After a text is finished, the AI turns the mistakes of his FIRST draft into practice items (Drills rows:
+   a sentence with a gap, the right form, wrong options, how he wrote it). He practises a few a day; an item is
+   learnt when he gets it right on 3 different days (then due again after 1 and 3 days). When he has learnt one
+   item of a kind, a few more words of the same kind (W_PATTERNS extra) join, so the rule carries over. */
+const DR_SIZE = 10;
+function wPat(k) { return (typeof W_PATTERNS !== 'undefined' && W_PATTERNS[k]) || { t: 'Другое', rule: '', extra: [] }; }
+function drOpts(x) { try { const a = JSON.parse(x.w || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+const drLearnt = x => num(x.days, 0) >= 3;
+function drDue() { const td = today(); return (D.drills || []).filter(x => !drLearnt(x) && String(x.due || '') <= td); }
+async function wMakeDeck(row, loud) {
+  if (!row || UI.wDeckBusy === row.id) return;
+  const t = wTask(row.task), d = wData(row);
+  if (!t || (D.drills || []).some(x => x.text_id === row.id)) return;
+  UI.wDeckBusy = row.id;
+  const draft = ((d.versions || []).find(v => v.k === 'draft') || {}).text || d.draft || '';
+  let res = null;
+  try { res = await api('write', { op: 'deck', task: wCtx(t, d), input: { draft, final: d.final || '' } }, 90000); } catch (e) { res = null; }
+  UI.wDeckBusy = null;
+  const td = today(), seen = {};
+  const rows = ((res && res.items) || []).map(it => {
+    const w = (Array.isArray(it.w) ? it.w : []).map(String).filter(x => x && x !== it.r);
+    if (!it.r || !w.length || String(it.ctx || '').indexOf('___') < 0 || seen[it.r]) return null;
+    seen[it.r] = 1;
+    return { id: rid(), text_id: row.id, pattern: W_PATTERNS && W_PATTERNS[it.pattern] ? it.pattern : 'other', ctx: String(it.ctx), r: String(it.r), w: JSON.stringify(w.slice(0, 2)), mine: w[0], days: 0, due: td, last: '', added: td };
+  }).filter(Boolean);
+  if (!rows.length) { if (loud) toast('Не получилось сделать упражнения. Попробуй позже.', true); return; }
+  save([{ t: 'Drills', rows }]);
+  if (loud) { toast('Готово: ' + rows.length + ' ' + plural(rows.length, 'упражнение', 'упражнения', 'упражнений')); render(); }
+}
+// Once he has learnt one item of a kind, the extra words of that kind join (once).
+function drExtras(pattern) {
+  const P = wPat(pattern), td = today();
+  const rows = (P.extra || []).map((x, i) => ({ id: 'x_' + pattern + '_' + i, text_id: 'extra', pattern, ctx: x.ctx, r: x.r, w: JSON.stringify(x.w), mine: '', days: 0, due: addDays(td, 1), last: '', added: td }))
+    .filter(x => !(D.drills || []).some(y => y.id === x.id));
+  return rows;
+}
+function drillTile() {
+  const all = D.drills || [];
+  if (!all.length) return '';
+  const due = drDue().length, left = all.filter(x => !drLearnt(x)).length;
+  return `<a class="tile light row" href="#/drill" style="gap:14px;flex-direction:row;align-items:center"><span style="font-size:28px">🎯</span>
+    <div class="grow"><div class="t">Мои ошибки</div><div class="small muted">${due ? 'На сегодня: ' + Math.min(due, DR_SIZE) + ' · ' : left ? 'На сегодня всё · ' : ''}выучено ${all.length - left} из ${all.length}</div></div><span class="pill">›</span></a>`;
+}
+const drCtx = (ctx, fill, cls) => esc(ctx).replace('___', fill == null ? '<span class="dgap">___</span>' : `<span class="${cls || 'wgood'}">${esc(fill)}</span>`);
+
+VIEWS.drill = () => {
+  const all = D.drills || [];
+  const head = `<header class="head">${backBtn('home')}<h1>Мои ошибки</h1></header>`;
+  if (!all.length) return `<div class="page">${head}<div class="empty">Здесь будут упражнения на ошибки из твоих текстов.</div></div>`;
+  let s = UI.dr;
+  if (!s || s.day !== today()) {
+    const q = drDue().sort((a, b) => String(a.due).localeCompare(String(b.due)) || String(a.added).localeCompare(String(b.added))).slice(0, DR_SIZE).map(x => x.id);
+    s = UI.dr = { day: today(), q, i: 0, first: 0, again: {}, done: false, picked: null };
+  }
+  const learnt = all.filter(drLearnt).length;
+  if (s.i >= s.q.length) {
+    const next = all.filter(x => !drLearnt(x)).map(x => x.due).sort()[0];
+    return `<div class="page">${head}<section class="card stack" style="gap:10px;align-items:flex-start">
+      ${s.q.length ? `<b style="font-size:22px">Готово на сегодня</b><div>С первого раза: ${s.first} из ${s.q.length - Object.keys(s.again).length}.</div>` : '<b style="font-size:22px">На сегодня всё</b>'}
+      <div class="muted">Выучено ${learnt} из ${all.length}.${next && next > today() ? ' Следующие — ' + dateRu(next) + '.' : ''}</div></section>
+      <a class="btn ghost" href="#/write" style="align-self:flex-start;width:auto">Мои тексты</a></div>`;
+  }
+  const x = all.find(y => y.id === s.q[s.i]);
+  if (!x) { s.i++; return VIEWS.drill(); }
+  const P = wPat(x.pattern);
+  if (!s.opts || s.optsFor !== x.id + ':' + s.i) { s.opts = shuffleArr([x.r].concat(drOpts(x))); s.optsFor = x.id + ':' + s.i; }
+  const picked = s.picked, long = x.ctx.trim() === '___';
+  return `<div class="page">${head}
+    <div class="row"><span class="small muted grow">${esc(P.t)}</span><span class="pill">${s.i + 1} / ${s.q.length}</span></div>
+    <section class="card stack" style="gap:16px">
+      ${long ? '<div class="muted">Как правильно?</div>' : `<div class="dctx">${picked == null ? drCtx(x.ctx) : drCtx(x.ctx, x.r)}</div>`}
+      <div class="dopts ${long ? 'col' : ''}">${s.opts.map((o, k) => `<button class="dopt ${picked == null ? '' : o === x.r ? 'right' : k === picked ? 'wrong' : 'off'}" data-act="dAns" data-k="${k}" ${picked == null ? '' : 'disabled'}>${esc(o)}</button>`).join('')}</div>
+      ${picked == null ? '' : `<div class="stack" style="gap:6px">${P.rule ? `<div class="small">${esc(P.rule)}</div>` : ''}${x.mine ? `<div class="small muted">В рассказе было: «${esc(x.mine)}»</div>` : ''}</div>
+        <button class="btn" data-act="dNext" style="align-self:flex-start;width:auto">Дальше ›</button>`}
+    </section></div>`;
+};
+function shuffleArr(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+// Разбор of one text: every mistake from the first draft, by kind, with the rule. Nothing to fix in the story.
+VIEWS.wfix = r => {
+  const row = wRow(r.a); if (!row) { location.hash = '#/write'; return null; }
+  const d = wData(row), items = (D.drills || []).filter(x => x.text_id === row.id);
+  const groups = {};
+  items.forEach(x => (groups[x.pattern] = groups[x.pattern] || []).push(x));
+  const keys = Object.keys(groups).sort((a, b) => groups[b].length - groups[a].length);
+  return `<div class="page">${`<header class="head"><a class="icon-btn" href="#/write/${row.id}" aria-label="Назад">${ICON.back}</a><h1>Разбор</h1></header>`}
+    <section class="stack"><h2 style="margin:0">«${esc(d.title || '')}»</h2><div class="muted">Рассказ остаётся таким, как ты его написал. А вот ошибки из него — по видам. Их можно потренировать в «Моих ошибках».</div></section>
+    ${keys.map(k => { const P = wPat(k); return `<section class="card stack" style="gap:8px"><b>${esc(P.t)} · ${groups[k].length}</b>${P.rule ? `<div class="small muted">${esc(P.rule)}</div>` : ''}
+      ${groups[k].map(x => x.ctx.trim() === '___' ? `<div class="wfixrow"><span class="wbad">${esc(x.mine)}</span><br><span class="wgood">${esc(x.r)}</span></div>`
+        : `<div class="wfixrow">${x.mine ? `<span class="wbad">${esc(x.mine)}</span> → ` : ''}<span class="wgood">${esc(x.r)}</span><div class="small muted">${drCtx(x.ctx, x.r, 'wfixw')}</div></div>`).join('')}</section>`; }).join('')
+    || '<div class="empty">Упражнений по этому тексту пока нет.</div>'}
+    ${items.length ? '<a class="btn" href="#/drill" style="align-self:flex-start;width:auto">Тренироваться ›</a>' : ''}</div>`;
+};
 
 // ---- for parents: every text with all its versions (changes marked) and the feedback he got.
 /** Word-level difference between two versions: removed words struck out, added ones green. */
@@ -3126,15 +3285,15 @@ const W_KIND = { draft: 'Черновик', fix1: 'После подсказок
 function writeParentHtml() {
   const rows = wRows();
   if (!wTasks().length) return '';
-  const errs = {};
-  rows.forEach(r => (wData(r).errors || []).forEach(e => { const k = e.type || 'Другое'; (errs[k] = errs[k] || []).push(e); }));
-  const top = Object.keys(errs).sort((a, b) => errs[b].length - errs[a].length).slice(0, 5);
+  const dr = D.drills || [], pats = {};
+  dr.filter(x => x.text_id !== 'extra').forEach(x => { const p = pats[x.pattern] = pats[x.pattern] || { n: 0, learnt: 0, texts: {}, ex: [] }; p.n++; if (drLearnt(x)) p.learnt++; p.texts[x.text_id] = 1; if (p.ex.length < 3 && x.mine && x.ctx.trim() !== '___') p.ex.push(x); });
+  const top = Object.keys(pats).sort((a, b) => pats[b].n - pats[a].n);
   return `<section class="stack" style="padding-top:18px;border-top:1px solid var(--line);gap:8px"><h2 style="margin:0">Мастерская</h2>
     ${rows.length ? rows.slice().reverse().map(r => { const d = wData(r), t = wTask(r.task) || {};
       return `<button class="card row" data-act="wPar" data-id="${r.id}" style="gap:12px;text-align:left"><div class="grow"><b>${esc(d.title || t.title || '')}</b>
         <div class="small muted">${esc(((t.gifts || [])[d.gift] || [])[0] || '')} · ${dateRu(r.started)} · ${r.status === 'done' ? 'готов, ' + num(r.words, 0) + ' слов' : r.status === 'reset' ? 'начато заново, остановился на шаге ' + W_STEP_NO[num(r.step, 1)] : 'шаг ' + W_STEP_NO[num(r.step, 1)] + ' из 5'}</div></div><span class="pill">›</span></button>`; }).join('')
       : `<div class="small muted">Текстов пока нет. Первое задание откроется после «${esc((BOOKS[(wTasks()[0] || {}).book] || {}).short || '')}».</div>`}
-    ${top.length ? `<div class="stack" style="gap:4px;margin-top:6px"><b>Что повторяется</b>${top.map(k => `<div class="small">${esc(k)} — ${errs[k].length}: <span class="muted">${errs[k].slice(0, 3).map(e => '«' + esc(e.wrong) + '» → «' + esc(e.right) + '»').join(', ')}</span></div>`).join('')}</div>` : ''}
+    ${top.length ? `<div class="stack" style="gap:4px;margin-top:6px"><b>Мои ошибки: что выучено</b>${top.map(k => { const p = pats[k], nt = Object.keys(p.texts).length; return `<div class="small">${esc(wPat(k).t)} — выучено ${p.learnt} из ${p.n}${nt > 1 ? ' · в ' + nt + ' текстах' : ''}: <span class="muted">${p.ex.map(e => '«' + esc(e.mine) + '» → «' + esc(e.r) + '»').join(', ')}</span></div>`; }).join('')}</div>` : ''}
   </section>`;
 }
 VIEWS.wpar = r => {
@@ -3146,6 +3305,7 @@ VIEWS.wpar = r => {
   const box = (title, html) => `<section class="stack" style="gap:6px;padding-top:14px;border-top:1px solid var(--line)"><h3 style="margin:0">${title}</h3>${html}</section>`;
   return `<div class="page white full"><header class="head">${backBtn('parent')}<h1>${esc(d.title || t.title)}</h1></header>
     <div class="small muted">${esc(t.title)} · начат ${dateRu(row.started)} · ${row.status === 'done' ? 'готов ' + dateRu(row.updated) : 'шаг ' + W_STEP_NO[num(row.step, 1)] + ' из 5'}</div>
+    ${row.status === 'done' ? `<div class="row wrap" style="gap:10px">${(D.drills || []).some(x => x.text_id === row.id) ? `<a class="btn ghost" href="#/wfix/${row.id}" style="width:auto">Разбор ошибок</a>` : `<button class="btn ghost" data-act="wDeck" data-id="${row.id}" style="width:auto">Сделать упражнения на ошибки</button>`}</div>` : ''}
     ${row.status === 'done' ? `<div class="row wrap" style="gap:10px"><button class="btn ghost" data-act="wShare" data-id="${row.id}" style="width:auto">Поделиться ссылкой</button>${d.share ? `<span class="small muted">Ссылка открыта.</span><button class="btn ghost small" data-act="wUnshare" data-id="${row.id}" style="width:auto">Закрыть ссылку</button>` : ''}</div>` : ''}
     ${box('Подарок', `<div><b>${esc(g[0])}</b> — ${esc(g[1])}</div>`)}
     ${box('Шаг 1 · ответы на вопросы', t.questions.map((q, i) => `<div><b class="small">${esc(q.q)}</b><div>${esc((d.ans || [])[i] || '—')} ${(d.ok || [])[i] ? `<span class="pill green">${(d.shown || [])[i] ? 'показан ответ' : num((d.tries || [])[i], 0) ? 'со 2-й попытки' : 'принято'}</span>` : ''}</div></div>`).join('')
