@@ -16,7 +16,7 @@ const yes = v => v === true || v === 'true';
 const fmt = n => Number(n).toLocaleString(EN() ? 'en-GB' : 'ru-RU');
 const IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
-const APP_VERSION = 66; // keep equal to the number in sw.js's CACHE name
+const APP_VERSION = 67; // keep equal to the number in sw.js's CACHE name
 
 // The English copy lives at /polka-en/ (outside this app's scope, so phones keep them as two apps)
 // and loads its code from /polka/. It keeps its own storage keys.
@@ -3160,12 +3160,12 @@ Object.assign(ACTS, {
       if (!s.again[x.id]) s.first++;
       // A day counts only if he got it right first time that day; after 1 day it comes back tomorrow, after 2 in three days.
       if (String(x.last) !== td && !s.again[x.id]) { upd.days = num(x.days, 0) + 1; upd.last = td; }
-      upd.due = num(upd.days, 0) >= 3 ? '' : addDays(td, num(upd.days, 0) >= 2 ? 3 : 1);
+      upd.due = num(upd.days, 0) >= 2 ? '' : addDays(td, 1);
     } else {
       upd.due = td;
       if (!s.again[x.id]) { s.again[x.id] = 1; s.q.push(x.id); } // once more at the end
     }
-    const ops = [{ t: 'Drills', rows: [upd].concat(ok && num(upd.days, 0) >= 3 && !drLearnt(x) ? drExtras(x.pattern) : []) }];
+    const ops = [{ t: 'Drills', rows: [upd].concat(ok && num(upd.days, 0) >= 2 && !drLearnt(x) ? drExtras(x.pattern) : []) }];
     save(ops); render();
   },
   dMore: () => { const q = drMoreQ(); UI.dr = { day: today(), q, n0: q.length, i: 0, first: 0, again: {}, extra: true, picked: null }; render(); window.scrollTo(0, 0); },
@@ -3184,12 +3184,12 @@ function wKeepPlan(d) { [1, 2, 3].forEach(i => { const el = $('#wp' + i); if (el
 // ---------------------------------------------------------------- «Мои ошибки» ---
 /* After a text is finished, the AI turns the mistakes of his FIRST draft into practice items (Drills rows:
    a sentence with a gap, the right form, wrong options, how he wrote it). He practises a few a day; an item is
-   learnt when he gets it right on 3 different days (then due again after 1 and 3 days). When he has learnt one
+   learnt when he gets it right first time on 2 different days (due again the next day). Weekly writing brings repetition. When he has learnt one
    item of a kind, a few more words of the same kind (W_PATTERNS extra) join, so the rule carries over. */
 const DR_SIZE = 20; // one round; the manga bar is drill_gate right out of every 10
 function wPat(k) { return (typeof W_PATTERNS !== 'undefined' && W_PATTERNS[k]) || { t: 'Другое', rule: '', extra: [] }; }
 function drOpts(x) { try { const a = JSON.parse(x.w || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
-const drLearnt = x => num(x.days, 0) >= 3;
+const drLearnt = x => num(x.days, 0) >= 2;
 function drDue() { const td = today(); return (D.drills || []).filter(x => !drLearnt(x) && String(x.due || '') <= td); }
 /* The manga gate: each day the whole manga section stays shut until he has done one practice round of
    «Мои ошибки» (up to DR_SIZE) with drill_gate (default 5) of every 10 right on the first try.
