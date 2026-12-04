@@ -16,7 +16,7 @@ const yes = v => v === true || v === 'true';
 const fmt = n => Number(n).toLocaleString(EN() ? 'en-GB' : 'ru-RU');
 const IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
-const APP_VERSION = 65; // keep equal to the number in sw.js's CACHE name
+const APP_VERSION = 66; // keep equal to the number in sw.js's CACHE name
 
 // The English copy lives at /polka-en/ (outside this app's scope, so phones keep them as two apps)
 // and loads its code from /polka/. It keeps its own storage keys.
@@ -2398,7 +2398,7 @@ VIEWS.parent = () => {
       ${step('Вся книга (финальная проверка)', 'final_pct', 10, 0, 200, v => '+' + v + '% от глав')}
       ${step('Раунд Блица (за 20+ верных вдвое)', 'blitz_reward', 1, 0, 10, v => coins(v))}
       ${step('Блиц-неделя: бонус за 7 дней из 7', 'blitz_week', 5, 0, 60, () => bzWeekTiers().map(([n, r]) => n + ' дн. +' + r).join(' · '))}
-      ${wTasks().length ? step('Готовый текст в Мастерской', 'write_reward', 5, 0, 100, v => coins(v)) + step('Тренировка «Мои ошибки» (раз в день)', 'drill_reward', 1, 0, 30, v => coins(v)) + step('«Мои ошибки»-неделя: бонус за 7 дней из 7', 'drill_week', 5, 0, 60, () => drWeekTiers().map(([n, r]) => n + ' дн. +' + r).join(' · ')) + (mangaOn() ? step('Манга на день — после тренировки, верных из 10', 'drill_gate', 1, 0, 10, v => v ? 'от ' + v : 'не нужно') : '') : ''}
+      ${wTasks().length ? step('Готовый текст в Мастерской', 'write_reward', 5, 0, 100, v => coins(v)) + step('Тренировка «Мои ошибки» (раз в день)', 'drill_reward', 1, 0, 30, v => coins(v)) + step('«Мои ошибки»-неделя: бонус за 7 дней из 7', 'drill_week', 5, 0, 60, () => drWeekTiers().map(([n, r]) => n + ' дн. +' + r).join(' · ')) + (mangaOn() ? step('Манга на день — после тренировки, верных из каждых 10', 'drill_gate', 1, 0, 10, v => v ? 'от ' + v : 'не нужно') : '') : ''}
       <div class="grid4" style="grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:14px">${[[-2, 'на 2+ года проще'], [-1, 'на год проще'], [0, 'его уровень'], [1, 'на год сложнее'], [2, 'на 2 года сложнее (предел)']].map(([d, l]) => `<div class="fact" style="text-align:center"><b>×${ru(MULT[String(d)])}</b><span class="tiny muted">${l}</span></div>`).join('')}</div>
       <div class="stepper"><span class="grow">Обмен на экранное время</span><button class="btn small ${screenOn() ? 'ghost' : ''}" data-act="toggleScreen" style="width:auto">${screenOn() ? 'Выключить' : 'Включить'}</button></div>
       <div class="stepper"><span class="grow">Манга за монеты</span><button class="btn small ${yes(s.manga_on) ? 'ghost' : ''}" data-act="toggleManga" style="width:auto">${yes(s.manga_on) ? 'Выключить' : 'Включить'}</button></div>
@@ -3186,13 +3186,13 @@ function wKeepPlan(d) { [1, 2, 3].forEach(i => { const el = $('#wp' + i); if (el
    a sentence with a gap, the right form, wrong options, how he wrote it). He practises a few a day; an item is
    learnt when he gets it right on 3 different days (then due again after 1 and 3 days). When he has learnt one
    item of a kind, a few more words of the same kind (W_PATTERNS extra) join, so the rule carries over. */
-const DR_SIZE = 10;
+const DR_SIZE = 20; // one round; the manga bar is drill_gate right out of every 10
 function wPat(k) { return (typeof W_PATTERNS !== 'undefined' && W_PATTERNS[k]) || { t: 'Другое', rule: '', extra: [] }; }
 function drOpts(x) { try { const a = JSON.parse(x.w || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 const drLearnt = x => num(x.days, 0) >= 3;
 function drDue() { const td = today(); return (D.drills || []).filter(x => !drLearnt(x) && String(x.due || '') <= td); }
 /* The manga gate: each day the whole manga section stays shut until he has done one practice round of
-   «Мои ошибки» (up to 10) with at least drill_gate (default 5) right on the first try, scaled down if fewer were due.
+   «Мои ошибки» (up to DR_SIZE) with drill_gate (default 5) of every 10 right on the first try.
    A passed day is a Ledger row kind 'drill', ref = date (its coins can be 0). Nothing due today = nothing to wait for.
    Passed days also feed a weekly bonus (3/5/7 days, like Блиц). drScore is shown only, not a gate. */
 const drMine = () => (D.drills || []).filter(x => x.text_id !== 'extra');
@@ -3201,7 +3201,7 @@ const drGate = () => num(S().drill_gate, 5);
 const drDays = () => new Set((D.ledger || []).filter(l => l.kind === 'drill').map(l => String(l.ref)));
 const drPassed = () => drDays().has(today());
 const drBlocks = () => drGate() > 0 && (D.drills || []).length > 0 && !drPassed() && drDue().length > 0;
-const drNeed = n => Math.min(n, Math.max(1, Math.ceil(n * drGate() / DR_SIZE)));
+const drNeed = n => Math.min(n, Math.max(1, Math.ceil(n * drGate() / 10)));
 function drStreak() { const days = drDays(), d = parseIso(today()); if (!days.has(iso(d))) d.setDate(d.getDate() - 1); let n = 0; while (days.has(iso(d))) { n++; d.setDate(d.getDate() - 1); } return n; }
 function drWeekTiers() { const v = num(S().drill_week, 10); return [[3, Math.max(1, Math.round(v * 0.3))], [5, Math.max(1, Math.round(v * 0.5))], [7, v]]; }
 function drGateLine() { const n = Math.min(DR_SIZE, drDue().length); return `Манга откроется после тренировки «Мои ошибки» на сегодня: ${n} ${plural(n, 'слово', 'слова', 'слов')}, хотя бы ${drNeed(n)} верно с первого раза.`; }
