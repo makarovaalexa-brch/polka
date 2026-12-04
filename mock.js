@@ -64,6 +64,11 @@ const Mock = (() => {
     let d = null;
     try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) { d = null; }
     if (!d) { d = seed(); put(d); }
+    // ?demo=write: «Каштанка» finished, so the newest Мастерская task is open to try.
+    if (/[?&]demo=write(&|$)/.test(location.search) && !d.Progress.some(p => p.book_id === 'kasht' && p.status === 'done')) {
+      d.Progress = d.Progress.filter(p => p.book_id !== 'kasht').concat([{ book_id: 'kasht', status: 'done', started: today(), finished: today(), chapters_passed: 7, updated: today() }]);
+      put(d);
+    }
     return d;
   }
   function put(d) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) { /* storage full */ } }
