@@ -166,7 +166,9 @@ const Mock = (() => {
     // Мастерская: canned feedback, so every step can be clicked through without Gemini.
     write: (d, req) => {
       const i = req.input || {};
-      if (req.op === 'answers') return { a: (i.questions || []).map((q, n) => (q.a || '').length > 12 || n === 1 ? { ok: true, hint: '' } : { ok: false, hint: 'Демо: допиши ещё одно предложение.' }) };
+      // Like the real check: a question with a key is right if the answer has the key's main word; an open one needs a real sentence.
+      const has = (a, key) => { const k = String(key).toLowerCase().replace(/ё/g, 'е').match(/[а-я]{3,}/); return !!k && String(a).toLowerCase().replace(/ё/g, 'е').indexOf(k[0].slice(0, Math.max(3, k[0].length - 2))) > -1; };
+      if (req.op === 'answers') return { a: (i.questions || []).map(q => (q.key ? has(q.a, q.key) : String(q.a || '').trim().length > 12) ? { ok: true, hint: '' } : { ok: false, hint: q.key ? 'Демо: подумай ещё раз.' : 'Демо: допиши ещё одно предложение.' }) };
       if (req.op === 'ideas') return { ideas: ['учитель хвалит при всех', 'мальчики завидуют', 'ночью в пустом классе'] };
       if (req.op === 'plan') return { ok: true, q: '' };
       const w = String(i.text || '').split(/\s+/);
