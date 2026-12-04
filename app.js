@@ -16,7 +16,7 @@ const yes = v => v === true || v === 'true';
 const fmt = n => Number(n).toLocaleString(EN() ? 'en-GB' : 'ru-RU');
 const IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
-const APP_VERSION = 69; // keep equal to the number in sw.js's CACHE name
+const APP_VERSION = 70; // keep equal to the number in sw.js's CACHE name
 
 // The English copy lives at /polka-en/ (outside this app's scope, so phones keep them as two apps)
 // and loads its code from /polka/. It keeps its own storage keys.
@@ -2751,7 +2751,7 @@ function wLev(a, b) {
   for (let i = 1; i <= m; i++) { let prev = row[0]; row[0] = i; for (let j = 1; j <= n; j++) { const tmp = row[j]; row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = tmp; } }
   return row[n];
 }
-function wReward() { return num(S().write_reward, 30); }
+function wReward(t) { return t && t.reward ? t.reward : num(S().write_reward, 30); } // a task can pay more than the usual
 function wCurrent(t) { return wRows().find(r => r.task === t.id && r.status !== 'done'); }
 function wRowRecord(row, d, step, status) {
   return { id: row.id, task: row.task, book_id: row.book_id, started: row.started, updated: wNow(), step, status: status || 'writing',
@@ -2826,7 +2826,7 @@ function writeTile() {
   const t = wNextTask(), done = wRows().filter(r => r.status === 'done');
   if (!t && !done.length) return '';
   const cur = t && wCurrent(t), fresh = !!t && !cur;
-  const line = cur ? (num(cur.step, 1) === 0 ? 'Выбор · продолжить' : 'Шаг ' + wStepNo(t, num(cur.step, 1)) + ' из ' + wSteps(t) + ' · продолжить') : fresh ? 'Новое задание: «' + t.title + '» · +' + coins(wReward()) : 'Мои тексты: ' + done.length;
+  const line = cur ? (num(cur.step, 1) === 0 ? 'Выбор · продолжить' : 'Шаг ' + wStepNo(t, num(cur.step, 1)) + ' из ' + wSteps(t) + ' · продолжить') : fresh ? 'Новое задание: «' + t.title + '» · +' + coins(wReward(t)) : 'Мои тексты: ' + done.length;
   return `<a class="tile ${fresh ? 'dark' : 'light'} row" href="#/write" style="gap:14px;flex-direction:row;align-items:center"><span style="font-size:28px">✍️</span>
     <div class="grow"><div class="t">Мастерская</div><div class="small" style="${fresh ? 'color:var(--dark-muted)' : ''}">${esc(line)}</div></div><span class="pill">›</span></a>`;
 }
@@ -2844,8 +2844,8 @@ VIEWS.write = r => {
     if (!t) return `<div class="page">${head()}<section class="card">Новое задание откроется, когда дочитаешь следующую книгу.</section>${mine}</div>`;
     return `<div class="page">${head()}
       <section class="stack"><span class="small muted">«${esc((BOOKS[t.book] || {}).short || '')}» · ${esc(t.form)}</span><h2 style="margin:0">${esc(t.title)}</h2><div>${esc(t.intro)}</div></section>
-      <div class="wgifts">${t.gifts.map((g, i) => `<button class="card stack wgift" data-act="wGift" data-i="${i}"><b>${esc(g[0])}</b><span class="small muted">${esc(t.giftLabel || 'Условие')}: ${esc(g[1])}</span></button>`).join('')}</div>
-      <div class="small muted">За готовый текст — +${coins(wReward())}. Около часа работы; все шаги можно сделать за один раз или в разные дни.</div>${mine}</div>`;
+      <div class="wgifts">${t.gifts.map((g, i) => `<button class="card stack wgift" data-act="wGift" data-i="${i}"><b>${esc(g[0])}</b>${g[1] ? `<span class="small muted">${esc(t.giftLabel || 'Условие')}: ${esc(g[1])}</span>` : ''}</button>`).join('')}</div>
+      <div class="small muted">За готовый текст — +${coins(wReward(t))}. ${t.parts ? 'Пишешь по частям: можно за один раз или в разные дни.' : 'Около часа работы; все шаги можно сделать за один раз или в разные дни.'}</div>${mine}</div>`;
   }
   const d = wData(row), step = num(row.step, 1), g = t.gifts[d.gift] || ['', ''];
   // Back one step (everything he wrote stays) and «start again» (the old attempt stays for his parents, as 'reset').
@@ -2855,10 +2855,10 @@ VIEWS.write = r => {
   if (row.status !== 'done' && step === 0) {
     return `<div class="page">${head()}
       <section class="stack"><h2 style="margin:0">${esc(t.title)}</h2><div class="muted">${t.parts ? 'Можно выбрать другое место. Всё, что написано, останется.' : 'Можно выбрать другой подарок. Ответы и план останутся — их можно поправить.'}</div></section>
-      <div class="wgifts">${t.gifts.map((x, i) => `<button class="card stack wgift" data-act="wGift" data-i="${i}" ${i === d.gift ? 'style="border-color:var(--amber);border-width:2px"' : ''}><b>${esc(x[0])}${i === d.gift ? ' · сейчас' : ''}</b><span class="small muted">${esc(t.giftLabel || 'Условие')}: ${esc(x[1])}</span></button>`).join('')}</div>
+      <div class="wgifts">${t.gifts.map((x, i) => `<button class="card stack wgift" data-act="wGift" data-i="${i}" ${i === d.gift ? 'style="border-color:var(--amber);border-width:2px"' : ''}><b>${esc(x[0])}${i === d.gift ? ' · сейчас' : ''}</b>${x[1] ? `<span class="small muted">${esc(t.giftLabel || 'Условие')}: ${esc(x[1])}</span>` : ''}</button>`).join('')}</div>
       <div class="row"><span class="grow"></span><button class="btn ghost small" data-act="wRestart" style="width:auto">Начать заново</button></div></div>`;
   }
-  const giftLine = `<div class="wgiftline"><b>${esc(g[0])}</b> · <span class="muted">${esc((t.giftLabel || 'условие').toLowerCase())}: ${esc(g[1])}</span></div>`;
+  const giftLine = `<div class="wgiftline"><b>${esc(g[0])}</b>${g[1] ? ` · <span class="muted">${esc((t.giftLabel || 'условие').toLowerCase())}: ${esc(g[1])}</span>` : ''}</div>`;
 
   if (row.status === 'done' || step >= wDoneStep(t)) {
     const n = done.findIndex(x => x.id === row.id) + 1;
@@ -2946,7 +2946,7 @@ VIEWS.write = r => {
       ${notes.map(x => note(x.type, x.quote, x.note)).join('')}
       ${rn.question ? `<div class="wfb ask"><div class="tiny muted">Вопрос</div>${esc(rn.question)}</div>` : ''}
       <div class="small muted">Править всё не обязательно. Что останется — потренируем потом в «Моих ошибках».</div>`,
-      'true', `<button class="btn amber" data-act="wFinal">Готово · +${coins(wReward())}</button>`)}</div>`;
+      'true', `<button class="btn amber" data-act="wFinal">Готово · +${coins(wReward(t))}</button>`)}</div>`;
 };
 const wHas = (text, q) => !q || String(text || '').indexOf(q) > -1;
 /* A task written in parts. Step 2: one part at a time: its question, Chekhov's own example, a few words from the book
@@ -2991,7 +2991,7 @@ function wPartsView(t, row, d, step, head, nav, giftLine) {
       <div class="small muted">Исправлять всё не обязательно. Что останется — потренируем в «Моих ошибках».</div></aside>
     <div class="wmain stack" style="gap:10px"><input class="field" id="wtitle" value="${esc(d.title || '')}" placeholder="Название рассказа">
       <div class="wov"><div class="wback" id="wback" aria-hidden="true">${wSpellHtml(d.text, sp)}</div><textarea class="field wtext wauto" id="wtext" rows="16" autocapitalize="sentences" autocorrect="off" autocomplete="off" spellcheck="false">${esc(d.text || '')}</textarea></div>
-      <div class="row"><span class="pill" id="wcount">${wCount(d.text)} слов</span><span class="grow"></span><button class="btn amber" data-act="wFinal">Готово · +${coins(wReward())}</button></div>${nav}</div></div></div>`;
+      <div class="row"><span class="pill" id="wcount">${wCount(d.text)} слов</span><span class="grow"></span><button class="btn amber" data-act="wFinal">Готово · +${coins(wReward(t))}</button></div>${nav}</div></div></div>`;
 }
 /** The marks layer must wrap exactly like the textarea: it takes the textarea's real type and box. */
 function wSyncBack() {
@@ -3297,10 +3297,10 @@ Object.assign(ACTS, {
     d.text = text; d.final = text; d.title = (($('#wtitle') || {}).value || '').trim() || (t.gifts[d.gift] || [])[0];
     d.versions.push({ k: 'final', at: wNow(), text });
     const paid = (D.ledger || []).some(l => l.kind === 'write' && l.ref === row.id);
-    const ops = paid ? [] : [ledger('write', wReward(), row.id, d.title)];
-    if (!paid) d.paid = wReward();
+    const ops = paid ? [] : [ledger('write', wReward(t), row.id, d.title)];
+    if (!paid) d.paid = wReward(t);
     wSave(row, d, wDoneStep(t), 'done', ops);
-    if (!paid) toast('+' + coins(wReward()));
+    if (!paid) toast('+' + coins(wReward(t)));
     wMakeDeck(wRow(row.id));
     location.hash = '#/write/' + row.id; render(); window.scrollTo(0, 0);
   },
