@@ -2985,7 +2985,7 @@ function wPartsView(t, row, d, step, head, nav, giftLine) {
   const sp = d.sp || {}, gr = sp.grammar || [];
   return `<div class="page">${head(3)}${giftLine}
     <section class="stack"><h2 style="margin:0">Проверка слов</h2><div class="muted">Красным подчёркнуты слова с ошибками. Подсказок нет: подумай, как правильно, и исправь сам. Синим — что-то не так в этом месте; заметки справа.</div></section>
-    <div class="wedit"><aside class="wside stack">${sp.error ? '<div class="whint">Проверка сейчас не получилась. Перечитай текст сам.</div>' : ''}
+    <div class="wedit"><aside class="wside stack">${sp.error ? '<div class="whint stack" style="gap:8px">Проверка сейчас не получилась. Попробуй ещё раз — или перечитай текст сам.<button class="chip" data-act="wRespell" data-wbusy style="align-self:flex-start">Проверить ещё раз</button></div>' : ''}
       <div class="wfb"><span id="wspleft">${wSpellLeft(d.text, sp)}</span></div>
       ${gr.map(x => `<button class="wnote ${wHas(d.text, x.quote) ? '' : 'gone'}" data-act="wGo" data-q="${esc(x.quote)}"><div class="tiny muted">${esc(x.type)}</div>«${esc(x.quote)}» — ${esc(x.note || '')}</button>`).join('')}
       <div class="small muted">Исправлять всё не обязательно. Что останется — потренируем в «Моих ошибках».</div></aside>
@@ -3001,6 +3001,19 @@ function wSyncBack() {
     'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'boxSizing'].forEach(k => { b.style[k] = cs[k]; });
   b.style.borderStyle = 'solid'; b.style.borderColor = 'transparent';
   b.style.width = ta.offsetWidth + 'px'; b.style.height = ta.offsetHeight + 'px'; b.style.right = 'auto'; b.style.bottom = 'auto';
+}
+/** The spelling check: misspelt words (only the words; the corrections the AI writes are dropped) and other problems. */
+async function wSpell(t, d) {
+  const text = String(d.text || '');
+  wBusy(true);
+  const res = await wAsk(t, d, 'spell', { text, words: [...new Set(text.match(W_WORD) || [])] });
+  wBusy(false);
+  if (res) {
+    const toks = new Set((text.match(W_WORD) || []).map(x => x.toLowerCase()));
+    res.spell = [...new Set((Array.isArray(res.spell) ? res.spell : []).map(x => String(x && typeof x === 'object' ? x.w || '' : x)).filter(w => w && toks.has(w.toLowerCase())))];
+    res.grammar = (Array.isArray(res.grammar) ? res.grammar : []).filter(x => x && x.quote && text.indexOf(x.quote) > -1).slice(0, 5);
+  }
+  d.sp = res || { error: true };
 }
 function wPartChips(P, text) { return (P.words || []).map(w => `<span class="chip ${wUsed(text, w) ? 'used' : ''}">${esc(w)}</span>`).join(''); }
 const W_WORD = /[А-Яа-яЁё]+(?:-[А-Яа-яЁё]+)*/g;
@@ -3254,16 +3267,14 @@ Object.assign(ACTS, {
     d.prespell = d.text;
     d.versions = (d.versions || []).filter(v => v.k !== 'draft' && v.k !== 'prespell').concat([{ k: 'draft', at: wNow(), text: d.draft }, { k: 'prespell', at: wNow(), text: d.text }]);
     wSave(row, d, 2);
-    wBusy(true);
-    const res = await wAsk(t, d, 'spell', { text: d.text });
-    wBusy(false);
-    if (res) {
-      const toks = new Set((d.text.match(W_WORD) || []).map(x => x.toLowerCase()));
-      res.spell = [...new Set((Array.isArray(res.spell) ? res.spell : []).map(String).filter(w => toks.has(w.toLowerCase())))];
-      res.grammar = (Array.isArray(res.grammar) ? res.grammar : []).filter(x => x && x.quote && d.text.indexOf(x.quote) > -1).slice(0, 5);
-    }
-    d.sp = res || { error: true };
+    await wSpell(t, d);
     wSave(row, d, 3); render(); window.scrollTo(0, 0);
+  },
+  wRespell: async () => {
+    const { t, row, d } = wGet(); if (!row || UI.wBusy) return;
+    wKeepScreen(t, row, d);
+    await wSpell(t, d);
+    wSave(row, d, 3); render();
   },
   wDeck: el => { const row = wRow(el.dataset.id); if (row) wMakeDeck(row, true); },
   wFix1: async () => {
