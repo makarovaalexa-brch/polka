@@ -361,3 +361,17 @@ input.field { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px 
 .dbar { position: relative; height: 10px; border-radius: 999px; background: var(--line, #E4DED2); overflow: visible; }
 .dbar > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 999px; background: var(--green, #3A8F5C); }
 .dbar > b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--ink, #1E2230); }
+/* Мастерская in parts: the goal, the part's question with Chekhov's example, notes he answers, earlier parts folded */
+.wgoal { display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; border-left: 3px solid var(--amber); background: var(--card); border-radius: 0 10px 10px 0; }
+.wtask { padding: 12px 14px; border-radius: 12px; background: var(--soft); }
+.wex { display: flex; flex-direction: column; gap: 2px; font-family: Georgia, 'Times New Roman', serif; font-style: italic; }
+.wex .tiny { font-family: inherit; font-style: normal; }
+.wbefore { padding: 8px 12px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); }
+.wbefore p { margin: 8px 0 0; font-size: 15px; }
+/* Spelling: a layer under a transparent textarea, same box and type, so the marks sit under his words. No suggestions. */
+.wov { position: relative; border-radius: 12px; background: var(--card); }
+.wov > textarea { position: relative; z-index: 1; background: transparent; }
+.wov > .wback { position: absolute; inset: 0; padding: 14px 16px; border: 1px solid transparent; font-size: 18px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: break-word; color: transparent; pointer-events: none; overflow: hidden; }
+.wback mark { background: transparent; color: transparent; }
+.wback mark.sp { text-decoration: underline wavy var(--red); text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-skip-ink: none; }
+.wback mark.gr { background: rgba(43, 108, 176, .13); box-shadow: inset 0 -2px 0 #2B6CB0; border-radius: 3px; }

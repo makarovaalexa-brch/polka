@@ -166,6 +166,8 @@ const Mock = (() => {
       if (req.op === 'plan') return { ok: true, q: '' };
       const w = String(i.text || '').split(/\s+/);
       const frag = n => w.slice(n, n + 3).join(' ');
+      if (req.op === 'part') return { strength: 'Демо: слышно, как ей страшно.', notes: [{ type: 'Приём', quote: frag(3), note: 'Демо: собака не знает этого слова. Какой эта вещь ей кажется?' }, { type: 'Сюжет', quote: frag(10), note: 'Демо: что она почувствовала в этот момент?' }] };
+      if (req.op === 'spell') return { spell: String(i.text || '').split(/[^А-Яа-яЁё]+/).filter(x => /ш[еи]|ето|ться/.test(x)).slice(0, 6), grammar: [{ type: 'Падеж', quote: frag(20), note: 'Демо: какой тут падеж?' }] };
       if (req.op === 'structure') return { spots: [{ kind: 'точка', quote: frag(8), note: 'Демо: здесь кончается мысль — поставь точку.' }, { kind: 'абзац', quote: frag(25), note: 'Демо: новое место — начни новый абзац.' }] };
       if (req.op === 'notes') return { strength: 'Демо: живой диалог.', notes: [{ type: 'Как говорят по-русски', quote: frag(12), note: 'Демо: так говорят по-английски. Как по-русски?' }, { type: 'Падеж', quote: frag(40), note: 'Демо: какой тут падеж?' }], question: 'Демо: что он почувствовал?' };
       if (req.op === 'deck') return { items: [{ pattern: 'e', ctx: 'Никто не должен видеть, как ты ___ делаешь.', r: 'это', w: ['ето'] }, { pattern: 'shch', ctx: 'Он забыл своё ___.', r: 'обещание', w: ['обешание', 'обешанее'] }, { pattern: 'comma', ctx: '___', r: 'Он решил, что это лениво.', w: ['Он решил что это лениво.'] }] };
