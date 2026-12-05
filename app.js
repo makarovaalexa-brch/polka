@@ -16,7 +16,7 @@ const yes = v => v === true || v === 'true';
 const fmt = n => Number(n).toLocaleString(EN() ? 'en-GB' : 'ru-RU');
 const IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
-const APP_VERSION = 71; // keep equal to the number in sw.js's CACHE name
+const APP_VERSION = 72; // keep equal to the number in sw.js's CACHE name
 
 // The English copy lives at /polka-en/ (outside this app's scope, so phones keep them as two apps)
 // and loads its code from /polka/. It keeps its own storage keys.
@@ -771,6 +771,8 @@ VIEWS.book = r => {
     action = '<div class="fact" style="margin-top:8px">Откроется, когда твой уровень дойдёт до ' + (b.age - 2) + ' лет</div>';
   }
   if (!isCur && b.ready) action += `<a class="btn ghost" href="#/read/${id}/1?look=1" style="align-self:flex-start;margin-top:10px">${L('Полистать', 'Look inside')}</a>`;
+  // His current book: leaf back through the chapters he has already passed (e.g. to reread the last one).
+  else if (isCur && b.ready && Math.min(passedCh(id), b.chapters || 1) > 0) action += `<a class="btn ghost" href="#/read/${id}/${Math.min(passedCh(id), b.chapters || 1)}?look=1" style="align-self:flex-start;margin-top:10px">${L('Полистать', 'Look inside')}</a>`;
   const ills = (b.ills || []).map(n => asset(n, 'class="ill" data-act="zoom"')).join('');
   let review = '';
   if (done) {
@@ -831,9 +833,10 @@ VIEWS.read = async r => {
   const pos = store.get('pos_' + id, null);
   const prefs = store.get('rprefs', { size: 2, font: 'golos', spacing: 'normal', theme: 'light' });
   const keepPage = UI.r && UI.r.id === id && UI.r.n === n ? UI.r.page : null;
-  // ?look=1: just leafing through a book that is not his current one. Nothing counts: no page times,
-  // no words added to his list, no checks, no secret words, and his place in it is not kept.
-  const look = r.q.get('look') === '1' && id !== S().cur_book;
+  // ?look=1: just leafing through a book that is not his current one, or the chapters of his current one
+  // he has already passed. Nothing counts: no page times, no words added to his list, no checks,
+  // no secret words, and his place in it is not kept.
+  const look = r.q.get('look') === '1' && (id !== S().cur_book || n <= passedCh(id));
   UI.r = { id, n, look, page: keepPage != null ? keepPage : (!look && pos && pos.n === n ? -1 : 0), frac: !look && pos && pos.n === n ? pos.frac : 0, pages: 1, prefs, shown: Date.now(), aa: false, pop: null };
   if (!UI.chat || UI.chat.key !== 'reader:' + id + ':' + n) UI.chat = { key: 'reader:' + id + ':' + n, msgs: [], busy: false };
   const passed = passedCh(id) >= n;
@@ -847,7 +850,7 @@ VIEWS.read = async r => {
     // A block with line breaks is a stanza of verse: keep its lines.
     return (bl.indexOf('\n') > -1 ? '<p class="verse">' : '<p>') + esc(bl).replace(/\{(\w+)\|([^}]+)\}/g, (m, wid, text) => `<span class="${hwCls(wid)}" role="button" data-act="word" data-id="${wid}">${text}</span>`).replace(/\n/g, '<br>') + '</p>';
   }).join('');
-  const end = look ? `<div class="end">${n < book.chapters.length ? `<a class="btn ghost" href="#/read/${id}/${n + 1}?look=1">${L('Глава ', 'Chapter ')}${n + 1} ›</a>` : ''}<a class="btn ghost" href="#/book/${id}">${L('К книге', 'About the story')}</a></div>`
+  const end = look ? `<div class="end">${n < book.chapters.length ? `<a class="btn ghost" href="#/read/${id}/${n + 1}${lookOk(id, n + 1) ? '?look=1' : ''}">${L('Глава ', 'Chapter ')}${n + 1} ›</a>` : ''}<a class="btn ghost" href="#/book/${id}">${L('К книге', 'About the story')}</a></div>`
     // Her stories are one chapter: its questions finish the story and pay for all of it.
     : enShort(b) ? (passed ? `<div class="end"><a class="btn" href="#/home">To my shelf</a></div>` : `<div class="end"><a class="btn" href="#/check/${id}/${n}">Questions about the story · +${coins(chMins(b, ch.words) + finalMins(b))}</a></div>`)
     : n < book.chapters.length || !passed
@@ -1024,6 +1027,8 @@ function sentenceAround(para, phrase) {
 }
 function hideAskSel() { const b = $('#askSel'); if (b) b.hidden = true; }
 
+/** May he leaf through this chapter? Any chapter of other books; of his current book only those he has passed. */
+const lookOk = (id, n) => id !== S().cur_book || n <= passedCh(id);
 /** Leafing through: every chapter, and a slider to jump to any page of this one. */
 function tocPanel() {
   const R = UI.r, book = bookNow(R.id);
@@ -1031,8 +1036,10 @@ function tocPanel() {
   return `<div class="r-panel r-aa" style="max-height:70vh;overflow:auto">
     <div class="small muted">${L('Страница ', 'Page ')}<b id="tocPg">${R.page + 1}</b>${L(' из ', ' of ')}${R.pages}</div>
     <input type="range" id="tocRange" min="1" max="${R.pages}" value="${R.page + 1}" style="width:100%">
-    <div class="stack" style="gap:2px">${book.chapters.map((c, i) => `<a href="#/read/${R.id}/${i + 1}?look=1" class="row" style="gap:10px;padding:9px 4px;border-radius:8px;${i + 1 === R.n ? 'background:var(--soft);font-weight:700' : ''}">
-      <span class="muted" style="width:24px">${i + 1}</span><span class="grow">${esc(c.title || 'Глава ' + (i + 1))}</span><span class="tiny muted">${pagesText(c)}</span></a>`).join('')}</div>
+    <div class="stack" style="gap:2px">${book.chapters.map((c, i) => { const open = lookOk(R.id, i + 1), next = !open && i === passedCh(R.id);
+      const inner = `<span class="muted" style="width:24px">${i + 1}</span><span class="grow">${esc(c.title || 'Глава ' + (i + 1))}</span><span class="tiny muted">${pagesText(c)}</span>`;
+      const st = `gap:10px;padding:9px 4px;border-radius:8px;${i + 1 === R.n ? 'background:var(--soft);font-weight:700' : ''}`;
+      return open || next ? `<a href="#/read/${R.id}/${i + 1}${open ? '?look=1' : ''}" class="row" style="${st}">${inner}</a>` : `<div class="row" style="${st};opacity:.4">${inner}</div>`; }).join('')}</div>
   </div>`;
 }
 function closePanel() { const p = $('#rpanel'); if (p) p.innerHTML = ''; if (UI.r) { UI.r.aa = false; UI.r.toc = false; UI.r.pop = null; UI.r.chat = false; } }
