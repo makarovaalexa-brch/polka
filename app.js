@@ -16,7 +16,7 @@ const yes = v => v === true || v === 'true';
 const fmt = n => Number(n).toLocaleString(EN() ? 'en-GB' : 'ru-RU');
 const IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
-const APP_VERSION = 75; // keep equal to the number in sw.js's CACHE name
+const APP_VERSION = 76; // keep equal to the number in sw.js's CACHE name
 
 // The English copy lives at /polka-en/ (outside this app's scope, so phones keep them as two apps)
 // and loads its code from /polka/. It keeps its own storage keys.
@@ -3363,7 +3363,9 @@ function drScore() { const a = drMine(); return a.length ? Math.round(100 * a.fi
 const drGate = () => num(S().drill_gate, 5);
 const drDays = () => new Set((D.ledger || []).filter(l => l.kind === 'drill').map(l => String(l.ref)));
 const drPassed = () => drDays().has(today());
-const drBlocks = () => drGate() > 0 && (D.drills || []).length > 0 && !drPassed() && drDue().length > 0;
+// A day he worked on a text in Мастерская opens the manga too (his text was saved that day).
+const wroteToday = () => (D.texts || []).some(r => String(r.updated || '').slice(0, 10) === today() && (r.status === 'writing' || r.status === 'done'));
+const drBlocks = () => drGate() > 0 && (D.drills || []).length > 0 && !drPassed() && !wroteToday() && drDue().length > 0;
 const drNeed = n => Math.min(n, Math.max(1, Math.ceil(n * drGate() / 10)));
 function drStreak() { const days = drDays(), d = parseIso(today()); if (!days.has(iso(d))) d.setDate(d.getDate() - 1); let n = 0; while (days.has(iso(d))) { n++; d.setDate(d.getDate() - 1); } return n; }
 function drWeekTiers() { const v = num(S().drill_week, 10); return [[3, Math.max(1, Math.round(v * 0.3))], [5, Math.max(1, Math.round(v * 0.5))], [7, v]]; }
