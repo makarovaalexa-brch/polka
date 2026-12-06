@@ -16,7 +16,7 @@ const yes = v => v === true || v === 'true';
 const fmt = n => Number(n).toLocaleString(EN() ? 'en-GB' : 'ru-RU');
 const IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
-const APP_VERSION = 73; // keep equal to the number in sw.js's CACHE name
+const APP_VERSION = 74; // keep equal to the number in sw.js's CACHE name
 
 // The English copy lives at /polka-en/ (outside this app's scope, so phones keep them as two apps)
 // and loads its code from /polka/. It keeps its own storage keys.
@@ -2978,7 +2978,7 @@ function wPartsView(t, row, d, step, head, nav, giftLine) {
     const btn = !notes ? `<button class="btn" data-act="wPart" data-wbusy>Готово — что скажет редактор?</button>`
       : `<button class="btn" data-act="wPartNext" id="wnext" data-wbusy ${left ? 'disabled' : ''}>${pi < N - 1 ? 'Дальше: часть ' + (pi + 2) : 'Дальше: проверка слов'} ›</button>`;
     const main = `<div class="stack" style="gap:10px">
-        <div class="wtask stack" style="gap:8px"><b>${esc(P.q)}</b><div class="wex"><span class="tiny muted">Как у Чехова</span>${esc(P.ex)}</div>
+        <div class="wtask stack" style="gap:8px"><b>${esc(P.q)}</b><div class="wex"><span class="tiny muted">Как у Чехова</span>${esc(P.ex)}</div>${P.talk ? `<details class="wtalk"><summary>Застрял? Обсуди с мамой</summary><ul>${P.talk.map(x => '<li>' + esc(x) + '</li>').join('')}</ul></details>` : ''}
           ${(P.words || []).length ? `<div class="row wrap" style="gap:6px;align-items:center"><span class="tiny muted">Слова из книги, если пригодятся:</span><span class="row wrap" id="wchips" style="gap:6px">${wPartChips(P, text)}</span></div>` : ''}</div>
         <textarea class="field wtext wauto" id="wtext" rows="7" autocapitalize="sentences" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="${esc(P.t)}…">${esc(text)}</textarea>
         <div class="row wrap" style="gap:10px"><span class="pill ${n >= P.target[0] ? 'green' : ''}" id="wcount">${n} ${plural(n, 'слово', 'слова', 'слов')} · цель ${P.target[0]}–${P.target[1]}</span><span class="grow"></span>${btn}</div>
