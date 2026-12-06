@@ -16,7 +16,7 @@ const yes = v => v === true || v === 'true';
 const fmt = n => Number(n).toLocaleString(EN() ? 'en-GB' : 'ru-RU');
 const IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
-const APP_VERSION = 77; // keep equal to the number in sw.js's CACHE name
+const APP_VERSION = 78; // keep equal to the number in sw.js's CACHE name
 
 // The English copy lives at /polka-en/ (outside this app's scope, so phones keep them as two apps)
 // and loads its code from /polka/. It keeps its own storage keys.
@@ -2885,7 +2885,7 @@ VIEWS.write = r => {
   if (step === 1) {
     const qs = t.questions.map((q, i) => `<div class="stack" style="gap:6px"><b>${i + 1}. ${esc(q.q)}</b>
       ${d.ok && d.ok[i] ? `<div class="wans ok">${esc(d.ans[i])}<span class="pill green">${q.key ? 'Верно' : 'Принято'}</span></div><button class="chip" data-act="wRedoAns" data-i="${i}" style="align-self:flex-start">Изменить ответ</button>${d.shown && d.shown[i] ? `<div class="small muted">Ответ: ${esc(q.key)}</div>` : ''}`
-        : `<textarea class="field" id="wa${i}" rows="2" autocapitalize="sentences" autocorrect="on" spellcheck="true" placeholder="1–2 предложения">${esc((d.ans || [])[i] || '')}</textarea>${d.hint && d.hint[i] ? `<div class="whint">${esc(d.hint[i])}</div>` : ''}`}</div>`).join('');
+        : `<textarea class="field" id="wa${i}" rows="2" autocapitalize="sentences" autocorrect="off" spellcheck="false" placeholder="1–2 предложения">${esc((d.ans || [])[i] || '')}</textarea>${d.hint && d.hint[i] ? `<div class="whint">${esc(d.hint[i])}</div>` : ''}`}</div>`).join('');
     const all = (d.ok || []).filter(Boolean).length === t.questions.length;
     return `<div class="page">${head(1)}${giftLine}
       <section class="stack"><h2 style="margin:0">Как это сделал автор?</h2><div class="muted">Приём недели — <b>${esc(t.trick)}</b>. Прочитай отрывок и ответь на вопросы своими словами.</div></section>
@@ -2902,7 +2902,7 @@ VIEWS.write = r => {
       if (p.from === 'gift') return `<div class="wbox"><div class="small muted">${esc(p.t)}</div><b>${esc(g[0])}: ${esc(g[1])}</b></div>`;
       const ideas = (UI.wIdeas && UI.wIdeas.i === i) ? UI.wIdeas.list : null;
       return `<div class="wbox stack" style="gap:6px"><div class="row"><div class="small muted grow">${esc(p.t)}${p.from === 'a3' ? ' · из ответа 3' : ''}</div><button class="chip" data-act="wIdeas" data-i="${i}" data-wbusy>Подскажи</button></div>
-        <b style="font-size:15px">${esc(p.q)}</b><textarea class="field wpin" id="wp${i}" rows="2" placeholder="несколько слов или предложений" autocapitalize="sentences" autocorrect="on" spellcheck="true">${esc((d.plan || [])[i] || '')}</textarea>
+        <b style="font-size:15px">${esc(p.q)}</b><textarea class="field wpin" id="wp${i}" rows="2" placeholder="несколько слов или предложений" autocapitalize="sentences" autocorrect="off" spellcheck="false">${esc((d.plan || [])[i] || '')}</textarea>
         ${ideas ? `<div class="row wrap" style="gap:6px">${ideas.map(x => `<button class="chip" data-act="wIdea" data-i="${i}" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
         <div class="tiny muted">В книге: ${esc(p.book)}</div></div>`;
     }).join('');
@@ -2921,16 +2921,16 @@ VIEWS.write = r => {
       <section class="stack"><h2 style="margin:0">Черновик</h2><div class="muted">Просто пиши. Ошибки — потом. Цель — ${t.target[0]}–${t.target[1]} слов.</div></section>
       <div class="wplan small">${t.plan.map((p, i) => `<div class="wbox"><div class="tiny muted">${esc(p.t)}</div>${esc(i === 0 ? g[0] + ': ' + g[1] : (d.plan || [])[i] || '')}</div>`).join('')}</div>
       <div class="row wrap" id="wchips" style="gap:6px">${wChips(t, d, text)}</div>
-      <textarea class="field wtext" id="wtext" rows="16" autocapitalize="sentences" autocorrect="on" autocomplete="off" spellcheck="true" placeholder="Король подумал и дал Алёше другой подарок…">${esc(text)}</textarea>
+      <textarea class="field wtext" id="wtext" rows="16" autocapitalize="sentences" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="Король подумал и дал Алёше другой подарок…">${esc(text)}</textarea>
       <div class="row"><span class="pill ${n >= t.target[0] ? 'green' : ''}" id="wcount">${n} ${plural(n, 'слово', 'слова', 'слов')} · цель ${t.target[0]}–${t.target[1]}</span><span class="grow"></span>
         <button class="btn" data-act="wDraft" data-wbusy>Готово — на проверку</button></div>${nav}</div>`;
   }
 
-  // The iPad's spell checker and autocorrect are on in every Мастерская field (a parent's choice, 2026-12-06). Step 5: the notes are what it cannot see.
+  // While he writes, no iPad help. Step 4: only sentences and paragraphs. Once the text is written (step 5 here, step 3 of a task in parts), the iPad's spell checker and autocorrect are on (a parent's choice); the notes are what it cannot see.
   // The text is on the screen once; a note, tapped, selects its place in the text.
   const editor = (side, spell, btns) => `<div class="wedit"><aside class="wside stack">${side}</aside><div class="wmain stack" style="gap:10px">
       ${step === 5 ? `<input class="field" id="wtitle" value="${esc(d.title || g[0])}" placeholder="Название">` : ''}
-      <textarea class="field wtext wauto" id="wtext" rows="16" autocapitalize="sentences" autocorrect="on" autocomplete="off" spellcheck="true">${esc(d.text || d.draft || '')}</textarea>
+      <textarea class="field wtext wauto" id="wtext" rows="16" autocapitalize="sentences" autocorrect="${spell === 'true' ? 'on' : 'off'}" autocomplete="off" spellcheck="${spell}">${esc(d.text || d.draft || '')}</textarea>
       <div class="row"><span class="pill" id="wcount">${wCount(d.text || d.draft)} слов</span><span class="grow"></span>${btns}</div>${nav}</div></div>`;
   const note = (type, quote, text) => `<button class="wnote ${wHas(d.text || d.draft, quote) ? '' : 'gone'}" data-act="wGo" data-q="${esc(quote)}"><div class="tiny muted">${esc(type)}</div>«${esc(quote)}» — ${esc(text)}</button>`;
 
@@ -2980,7 +2980,7 @@ function wPartsView(t, row, d, step, head, nav, giftLine) {
     const main = `<div class="stack" style="gap:10px">
         <div class="wtask stack" style="gap:8px"><b>${esc(P.q)}</b><div class="wex"><span class="tiny muted">Как у Чехова</span>${esc(P.ex)}</div>${P.talk ? `<details class="wtalk"><summary>Застрял? Обсуди с мамой</summary><ul>${P.talk.map(x => '<li>' + esc(x) + '</li>').join('')}</ul></details>` : ''}
           ${(P.words || []).length ? `<div class="row wrap" style="gap:6px;align-items:center"><span class="tiny muted">Слова из книги, если пригодятся:</span><span class="row wrap" id="wchips" style="gap:6px">${wPartChips(P, text)}</span></div>` : ''}</div>
-        <textarea class="field wtext wauto" id="wtext" rows="7" autocapitalize="sentences" autocorrect="on" autocomplete="off" spellcheck="true" placeholder="${esc(P.t)}…">${esc(text)}</textarea>
+        <textarea class="field wtext wauto" id="wtext" rows="7" autocapitalize="sentences" autocorrect="off" autocomplete="off" spellcheck="false" placeholder="${esc(P.t)}…">${esc(text)}</textarea>
         <div class="row wrap" style="gap:10px"><span class="pill ${n >= P.target[0] ? 'green' : ''}" id="wcount">${n} ${plural(n, 'слово', 'слова', 'слов')} · цель ${P.target[0]}–${P.target[1]}</span><span class="grow"></span>${btn}</div>
         ${notes && left ? '<div class="small muted">Ответь на каждую заметку: исправь или нажми «Оставлю так».</div>' : ''}</div>`;
     return `<div class="page">${head(2)}${giftLine}${goal}
