@@ -16,7 +16,7 @@ const yes = v => v === true || v === 'true';
 const fmt = n => Number(n).toLocaleString(EN() ? 'en-GB' : 'ru-RU');
 const IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
-const APP_VERSION = 79; // keep equal to the number in sw.js's CACHE name
+const APP_VERSION = 80; // keep equal to the number in sw.js's CACHE name
 
 // The English copy lives at /polka-en/ (outside this app's scope, so phones keep them as two apps)
 // and loads its code from /polka/. It keeps its own storage keys.
@@ -129,8 +129,8 @@ function saveCache() { store.set('cache', D); }
 
 /* Writes go into an outbox first (so nothing is lost without wifi) and are sent in order.
    Each op is applied to the local copy straight away. */
-const KEYS = { Progress: 'book_id', Checks: 'id', Words: 'key', Ledger: 'id', Bugs: 'id', Texts: 'id', Drills: 'id' };
-const LOCAL = { Progress: 'progress', Checks: 'checks', Words: 'words', Ledger: 'ledger', Bugs: 'bugs', Texts: 'texts', Drills: 'drills' };
+const KEYS = { Progress: 'book_id', Checks: 'id', Words: 'key', Ledger: 'id', Bugs: 'id', Texts: 'id', Drills: 'id', Forsazh: 'id' };
+const LOCAL = { Progress: 'progress', Checks: 'checks', Words: 'words', Ledger: 'ledger', Bugs: 'bugs', Texts: 'texts', Drills: 'drills', Forsazh: 'forsazh' };
 const OUTBOX = store.get('outbox', []);
 
 function save(ops, settings) {
@@ -669,7 +669,7 @@ VIEWS.home = () => {
       ${screenOn() ? `<button class="btn small dark" data-act="redeem" ${pend || bal < 15 ? 'disabled' : ''}>Потратить</button>` : mangaOn() ? '<a class="btn small dark" href="#/manga">Потратить</a>' : ''}
     </header>
     ${tracks}
-    ${drBlocks() && mangaOn() ? drillTile() : ''}
+    ${drBlocks() && mangaOn() ? fzTile() : ''}
     ${EN() ? enTestCard() : !placed() ? `<a class="card row" href="#/test" style="gap:14px"><span style="font-size:28px">🧭</span><div class="grow"><b>Тест на уровень · 6 минут</b><div class="small muted">Узнай, какие книги тебе по силам</div></div><span class="pill">Начать ›</span></a>`
       : levelDue() ? `<a class="card row" href="#/test" style="gap:14px"><span style="font-size:28px">🧭</span><div class="grow"><b>${vtRecal() ? 'Новый тест словаря' : 'Проверка уровня'} · 6 минут · +${coins(LEVEL_REWARD)}</b><div class="small muted">${vtRecal() ? 'Точнее прежнего: слова сравниваются с ответами русских школьников' : 'Прошло три месяца — посмотрим, насколько ты вырос'}</div></div><span class="pill">Начать ›</span></a>` : ''}
     ${current}
@@ -683,7 +683,7 @@ VIEWS.home = () => {
         <div class="bar green"><i style="width:${Math.round(qDone / q.length * 100)}%"></i></div>
         <div class="small muted">${nextQ ? esc(nextQ.text.split('.')[0]) + ' · +' + coins(nextQ.r) : L('Все задания выполнены', 'All quests done')}</div></a>
     </div>
-    ${writeTile()}${drBlocks() && mangaOn() ? '' : drillTile()}
+    ${writeTile()}${drBlocks() && mangaOn() ? '' : fzTile()}
     ${mangaOn() ? mangaTile() : ''}
   </div>`;
 };
@@ -692,7 +692,7 @@ function mangaTile() {
   const next = MANGA ? (MANGA.series || []).map(mangaNext).filter(Boolean)[0] : null;
   const opened = mangaOpened();
   return `<a class="tile light row" href="#/manga" style="gap:14px;flex-direction:row;align-items:center"><span style="font-size:28px">📖</span>
-    <div class="grow"><div class="t">Манга</div><div class="small muted">${drBlocks() ? '🔒 сначала «Мои ошибки» · ' : ''}${opened ? 'Открыто томов: ' + opened + ' · ' : ''}${next ? 'следующий том за ' + coins(mangaPrice()) : MANGA ? 'всё открыто' : 'награда за монеты'}</div></div><span class="pill">›</span></a>`;
+    <div class="grow"><div class="t">Манга</div><div class="small muted">${drBlocks() ? '🔒 сначала «Форсаж» · ' : ''}${opened ? 'Открыто томов: ' + opened + ' · ' : ''}${next ? 'следующий том за ' + coins(mangaPrice()) : MANGA ? 'всё открыто' : 'награда за монеты'}</div></div><span class="pill">›</span></a>`;
 }
 
 // ----------------------------------------------------------- library ---
@@ -1608,7 +1608,7 @@ function questList() {
   const perfect = (D.checks || []).some(x => x.date === t && x.book_id !== 'blitz' && x.chapter !== 'final' && num(x.total, 0) > 0 && num(x.score, 0) === num(x.total, 0));
   list.push({ g: 'special', id: 'perfect', icon: '🎯', text: L('Проверка главы без единой ошибки', 'Story questions with no mistakes'), p: perfect ? 1 : 0, n: 1, r: 2, ref: 'perfect:' + t });
   bzWeekTiers().forEach(([n, r], i) => list.push({ g: 'blitz', id: 'bzweek', icon: '⚡'.repeat(i + 1), text: n === 7 ? L('Блиц все 7 дней недели', 'Blitz on all 7 days of the week') : L('Блиц ' + n + ' ' + plural(n, 'день', 'дня', 'дней') + ' на этой неделе', 'Blitz on ' + n + ' days this week'), p: Math.min(c.week.bzDays, n), n, r, ref: 'bzweek' + n + ':' + wk }));
-  if ((D.drills || []).length) { const dw = [...drDays()].filter(x => x >= wk).length; drWeekTiers().forEach(([n, r], i) => list.push({ g: 'drill', id: 'drweek', icon: '🎯'.repeat(i + 1), text: n === 7 ? '«Мои ошибки» все 7 дней недели' : '«Мои ошибки» ' + n + ' ' + plural(n, 'день', 'дня', 'дней') + ' на этой неделе', p: Math.min(dw, n), n, r, ref: 'drweek' + n + ':' + wk })); }
+  if ((D.drills || []).length || fzOn()) { const dw = [...drDays()].filter(x => x >= wk).length; drWeekTiers().forEach(([n, r], i) => list.push({ g: 'drill', id: 'drweek', icon: '🎯'.repeat(i + 1), text: n === 7 ? '«Мои ошибки» все 7 дней недели' : '«Мои ошибки» ' + n + ' ' + plural(n, 'день', 'дня', 'дней') + ' на этой неделе', p: Math.min(dw, n), n, r, ref: 'drweek' + n + ':' + wk })); }
   seeded(WEEKLY_QUESTS.filter(q => !q.when || q.when(c)), 'w' + wk).slice(0, 2).forEach(q => list.push(mk('week', q, wk)));
   if (cur && !isDone(s.cur_book)) {
     const end = new Date(); end.setMonth(end.getMonth() + 1, 0);
@@ -2390,7 +2390,7 @@ VIEWS.parent = () => {
       ${step('Вся книга (финальная проверка)', 'final_pct', 10, 0, 200, v => '+' + v + '% от глав')}
       ${step('Раунд Блица (за 20+ верных вдвое)', 'blitz_reward', 1, 0, 10, v => coins(v))}
       ${step('Блиц-неделя: бонус за 7 дней из 7', 'blitz_week', 5, 0, 60, () => bzWeekTiers().map(([n, r]) => n + ' дн. +' + r).join(' · '))}
-      ${wTasks().length ? step('Готовый текст в Мастерской', 'write_reward', 5, 0, 100, v => coins(v)) + step('Тренировка «Мои ошибки» (раз в день)', 'drill_reward', 1, 0, 30, v => coins(v)) + step('«Мои ошибки»-неделя: бонус за 7 дней из 7', 'drill_week', 5, 0, 60, () => drWeekTiers().map(([n, r]) => n + ' дн. +' + r).join(' · ')) + (mangaOn() ? step('Манга на день — после тренировки, верных из каждых 10', 'drill_gate', 1, 0, 10, v => v ? 'от ' + v : 'не нужно') : '') : ''}
+      ${wTasks().length ? step('Готовый текст в Мастерской', 'write_reward', 5, 0, 100, v => coins(v)) + step('«Форсаж» (раз в день)', 'drill_reward', 1, 0, 30, v => coins(v)) + step('«Мои ошибки»-неделя: бонус за 7 дней из 7', 'drill_week', 5, 0, 60, () => drWeekTiers().map(([n, r]) => n + ' дн. +' + r).join(' · ')) + (mangaOn() ? step('Манга на день — после «Форсажа»', 'drill_gate', 1, 0, 1, v => v ? 'нужно' : 'не нужно') : '') : ''}
       <div class="grid4" style="grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:14px">${[[-2, 'на 2+ года проще'], [-1, 'на год проще'], [0, 'его уровень'], [1, 'на год сложнее'], [2, 'на 2 года сложнее (предел)']].map(([d, l]) => `<div class="fact" style="text-align:center"><b>×${ru(MULT[String(d)])}</b><span class="tiny muted">${l}</span></div>`).join('')}</div>
       <div class="stepper"><span class="grow">Обмен на экранное время</span><button class="btn small ${screenOn() ? 'ghost' : ''}" data-act="toggleScreen" style="width:auto">${screenOn() ? 'Выключить' : 'Включить'}</button></div>
       <div class="stepper"><span class="grow">Манга за монеты</span><button class="btn small ${yes(s.manga_on) ? 'ghost' : ''}" data-act="toggleManga" style="width:auto">${yes(s.manga_on) ? 'Выключить' : 'Включить'}</button></div>
@@ -3308,7 +3308,7 @@ Object.assign(ACTS, {
     if (!paid) d.paid = wReward(t);
     wSave(row, d, wDoneStep(t), 'done', ops);
     if (!paid) toast('+' + coins(wReward(t)));
-    wMakeDeck(wRow(row.id));
+    // «Мои ошибки» is retired: no new drills; his mistakes go into Форсаж by hand.
     location.hash = '#/write/' + row.id; render(); window.scrollTo(0, 0);
   },
   wPar: el => { location.hash = '#/wpar/' + el.dataset.id; },
@@ -3344,7 +3344,254 @@ Object.assign(ACTS, {
 });
 function wKeepPlan(d) { [1, 2, 3].forEach(i => { const el = $('#wp' + i); if (el) d.plan[i] = el.value.trim(); }); }
 
-// ---------------------------------------------------------------- «Мои ошибки» ---
+// ------------------------------------------------------------------ «Форсаж» ---
+/* Replaces «Мои ошибки» (2026-12-07). One rule a session (~5 min): the rule with the English contrast, clean examples
+   and his own lines, then practice. Content: forsazh.js (FZ_UNITS), made from his drafts by hand.
+   Item types: sprint (60 s, two-four big keys), fix (tap the mistake, then the fix), type (he writes the form himself),
+   pick (gap, 2-3 options), build (tiles; only where word order is the rule).
+   Each session is a Forsazh row; a unit's stars and next date are replayed from them. The first session of a day
+   is the manga key (a Ledger 'drill' row, as before, so streaks and the weekly bonus carry on). At most 2 a day. */
+const FZ_INTERVAL = [1, 2, 5, 14], FZ_PER_DAY = 2, FZ_FAST = { pick: 4000, fix: 6000, build: 15000, type: 8000 };
+const fzOn = () => !EN() && typeof FZ_UNITS !== 'undefined' && FZ_UNITS.length > 0;
+const fzUnit = id => (typeof FZ_UNITS !== 'undefined' ? FZ_UNITS : []).find(u => u.id === id);
+const fzRows = () => (D.forsazh || []).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)));
+const fzTodayN = () => (D.forsazh || []).filter(x => String(x.date) === today()).length;
+function fzProg(id) {
+  const p = { stars: 0, runs: 0, last: '', due: '', best: 0 };
+  fzRows().filter(x => x.unit === id).forEach(x => {
+    const ok = num(x.first, 0) + num(x.sp_ok, 0), all = num(x.total, 0) + num(x.sp_ok, 0) + num(x.sp_bad, 0);
+    const acc = all ? ok / all : 0;
+    if (acc >= 0.9) p.stars = Math.min(3, p.stars + 1); else if (acc < 0.7) p.stars = Math.max(0, p.stars - 1);
+    p.runs++; p.last = String(x.date); p.due = addDays(p.last, FZ_INTERVAL[p.stars]); p.best = Math.max(p.best, num(x.sp_ok, 0));
+  });
+  return p;
+}
+/** Today's rule: an overdue one with the fewest stars, else the next new one (units are in order of how often he slips). */
+function fzToday() {
+  const done = new Set((D.forsazh || []).filter(x => String(x.date) === today()).map(x => x.unit));
+  const cand = FZ_UNITS.filter(u => !done.has(u.id));
+  const due = cand.filter(u => { const p = fzProg(u.id); return p.runs && p.due <= today(); })
+    .sort((a, b) => fzProg(a.id).stars - fzProg(b.id).stars || fzProg(a.id).due.localeCompare(fzProg(b.id).due));
+  return due[0] || cand.find(u => !fzProg(u.id).runs) || null;
+}
+const fzStars = n => '★'.repeat(n) + '☆'.repeat(3 - n);
+const fzJoin = a => a.reduce((s, t, i) => s + (i && !/^[,.!?:»]$/.test(t) && a[i - 1] !== '«' ? ' ' : '') + t, '');
+const fzIsP = t => /^[,.!?:«»—]$/.test(t);
+const fzNorm = s => String(s).toLowerCase().replace(/ё/g, 'е').replace(/[^а-я-]/g, '');
+
+function fzTile() {
+  if (!fzOn()) return '';
+  const t = fzToday(), n = fzTodayN();
+  const line = n >= FZ_PER_DAY || !t ? 'На сегодня всё' : (n ? 'Можно ещё одно: ' : 'Сегодня: ') + t.title;
+  return `<a class="tile light row" href="#/fz" style="gap:14px;flex-direction:row;align-items:center"><span style="font-size:28px">⚡</span>
+    <div class="grow"><div class="t">Форсаж</div><div class="small muted">${esc(line)}${drStreak() ? ' · 🔥 ' + drStreak() : ''}${drBlocks() && mangaOn() ? ' · <b style="color:var(--amber)">до манги</b>' : ''}</div></div><span class="pill">›</span></a>`;
+}
+
+VIEWS.fz = r => {
+  if (!fzOn()) { location.hash = '#/home'; return null; }
+  if (r.a) {
+    const u = fzUnit(r.a); if (!u) { location.hash = '#/fz'; return null; }
+    if (!UI.fz || UI.fz.u.id !== u.id) {
+      if (fzTodayN() >= FZ_PER_DAY) { location.hash = '#/fz'; return null; }
+      fzStart(u);
+    }
+    return fzView();
+  }
+  fzStop();
+  const t = fzToday(), n = fzTodayN();
+  return `<div class="page">${`<header class="head">${backBtn('home')}<h1>Форсаж</h1>${drStreak() ? `<span class="pill">🔥 ${drStreak()}</span>` : ''}</header>`}
+    <div class="muted">Одно правило за раз, около пяти минут. Сначала правило и примеры, потом тренировка.</div>
+    ${n < FZ_PER_DAY && t ? `<a class="card row" href="#/fz/${t.id}" style="gap:14px;background:var(--dark);color:#fff;border-color:var(--dark)">
+        <span style="font-size:34px">⚡</span><div class="grow"><div class="small" style="color:var(--dark-muted)">${n ? 'Можно ещё одно сегодня' : 'Сегодня'}</div><b style="font-size:20px">${esc(t.title)}</b><div class="small" style="color:var(--dark-muted)">${esc(t.sub)}</div></div><span class="pill" style="color:var(--ink)">Начать ›</span></a>`
+      : `<div class="card"><b>На сегодня всё.</b> <span class="muted">${drPassed() && mangaOn() ? 'Манга открыта. ' : ''}Завтра — следующее правило.</span></div>`}
+    <h2 style="margin:8px 0 0">Все правила</h2>
+    ${FZ_UNITS.map(u => { const p = fzProg(u.id), open = n < FZ_PER_DAY; return `<${open ? `a href="#/fz/${u.id}"` : 'div'} class="card row" style="gap:14px">
+      <div class="grow"><b style="font-size:18px">${esc(u.title)}</b><div class="small muted">${esc(u.sub)}</div></div>
+      <div class="stack" style="align-items:flex-end;gap:2px"><span class="fz-stars">${fzStars(p.stars)}</span><span class="tiny muted">${p.runs ? (p.due > today() ? 'снова ' + dateRu(p.due) : 'пора повторить') : 'новое'}</span></div></${open ? 'a' : 'div'}>`; }).join('')}
+  </div>`;
+};
+
+function fzStart(u) {
+  fzStop();
+  UI.fz = { u, step: 'rule', q: shuffleArr(u.practice.map((x, k) => ({ k }))), i: 0, first: 0, again: {}, times: [], missed: [], sp: null, spAll: [] };
+}
+function fzStop() { if (UI.fz && UI.fz.sp) clearInterval(UI.fz.sp.timer); if (UI.fz && UI.fz.step !== 'done') UI.fz = null; else if (UI.fz) UI.fz = null; }
+const fzCur = () => UI.fz.q[UI.fz.i];
+const fzItem = () => UI.fz.u.practice[fzCur().k];
+function fzHead(right) { return `<header class="head"><a class="icon-btn" href="#/fz" aria-label="Назад">${ICON.back}</a><h1>${esc(UI.fz.u.title)}</h1>${right || ''}</header>`; }
+
+function fzView() {
+  const S = UI.fz, u = S.u;
+  if (S.step === 'rule') return `<div class="page">${fzHead('<span class="pill">правило</span>')}
+    <section class="card fz-rule">${u.rule.map(p => `<p>${p}</p>`).join('')}</section>
+    ${fzProg(u.id).runs ? '<div class="small muted">Ты уже встречал это правило — освежи и вперёд.</div>' : ''}
+    <button class="btn" data-act="fzGo" data-s="ex" style="align-self:flex-start">Покажи, как это звучит ›</button></div>`;
+  if (S.step === 'ex') return `<div class="page">${fzHead('<span class="pill">примеры</span>')}
+    <section class="card">${u.examples.map(e => `<div class="fz-ex"><div class="fz-ru">${e.ru}</div><div class="small muted">${esc(e.en)}</div></div>`).join('')}</section>
+    <section class="card stack" style="gap:10px"><b>Как было в твоих рассказах</b>
+      <div class="fz-his">${u.his.map(h => `<span class="bad">${esc(h[0])}</span><span class="muted">→</span><span class="good">${esc(h[1])}</span>`).join('')}</div></section>
+    <button class="btn" data-act="fzGo" data-s="${u.sprint ? 'sprint' : 'item'}" style="align-self:flex-start">Тренироваться ›</button></div>`;
+  if (S.step === 'sprint') return fzSprintView();
+  if (S.step === 'item') return fzItemView();
+  return fzDoneView();
+}
+
+// --- sprint: 60 seconds, a gap marked (x) or (x|y), big keys
+const fzAns = w => (w.match(/\((.+?)\)/) || [])[1] || '';
+const fzShow = (w, open) => open ? w.replace(/\((.+?)\)/, (m, x) => x.split('|')[0]) : w.replace(/\(.+?\)/, UI.fz.u.sprint.dash || UI.fz.u.sprint.pre ? '__' : '_');
+function fzKeys(w) { const sp = UI.fz.u.sprint, r = fzAns(w).split('|')[0]; return sp.sets ? sp.sets.find(s => s.indexOf(r) > -1) || sp.sets[0] : sp.buttons; }
+function fzSprintStart() {
+  const S = UI.fz;
+  if (S.sp && S.sp.timer) clearInterval(S.sp.timer);
+  S.sp = { left: 60, words: shuffleArr(S.u.sprint.words), i: 0, ok: 0, bad: 0, miss: [], flash: '', lock: false };
+  S.step = 'sprint';
+  S.sp.timer = setInterval(() => {
+    const sp = UI.fz && UI.fz.sp;
+    if (!sp || route().name !== 'fz') { clearInterval(S.sp.timer); return; }
+    sp.left--; const t = $('#fztm'); if (t) t.textContent = sp.left + ' с';
+    if (sp.left <= 0) { clearInterval(sp.timer); sp.over = true; render(); }
+  }, 1000);
+}
+function fzSprintView() {
+  const S = UI.fz, sp = S.sp, u = S.u, cfg = u.sprint;
+  if (sp.over) {
+    const best = Math.max(fzProg(u.id).best, ...S.spAll.map(x => x.ok), sp.ok);
+    return `<div class="page">${fzHead()}<section class="card stack" style="gap:12px;align-items:center;text-align:center">
+      <div style="font-size:40px">⚡</div><b style="font-size:24px">${sp.ok} верно за минуту</b>
+      <div class="muted">${sp.bad ? 'Ошибки: ' + sp.miss.map(esc).join(', ') : 'Без ошибок!'}</div>
+      ${best ? `<div class="small">Рекорд: ${best}${sp.ok >= best && sp.ok > 0 ? ' — новый!' : ''}</div>` : ''}
+      <div class="row wrap" style="gap:10px;justify-content:center"><button class="btn ghost" data-act="fzAgain">Ещё минута ⚡</button><button class="btn" data-act="fzGo" data-s="item">Дальше ›</button></div></section></div>`;
+  }
+  const w = sp.words[sp.i % sp.words.length], long = cfg.dash || cfg.pre;
+  return `<div class="page">${fzHead(`<span class="pill" id="fztm" style="font-weight:700">${sp.left} с</span>`)}
+    <section class="card fz-sprint"><div class="small muted">${esc(cfg.ask || 'Какая буква? Быстро!')}</div>
+      <div class="fz-word ${sp.flash} ${long ? 'long' : ''}">${esc(fzShow(w, !!sp.flash))}</div>
+      <div class="fz-keys">${fzKeys(w).map(b => `<button class="fz-key ${long ? 'end' : ''}" data-act="fzKey" data-b="${esc(b)}">${cfg.dash ? '-' : ''}${esc(b)}${cfg.pre ? '-' : ''}</button>`).join('')}</div>
+      ${cfg.hint ? `<div class="tiny muted" style="margin-top:8px">${esc(cfg.hint)}</div>` : ''}
+      <div class="small muted" style="margin-top:14px">Верно: ${sp.ok}</div></section></div>`;
+}
+
+// --- the other items
+function fzPrep() {
+  const it = fzItem(), c = fzCur();
+  c.t0 = Date.now(); c.done = false; c.right = null; c.pickedK = -1;
+  if (it.type === 'build') { c.pool = shuffleArr(it.answer.concat(it.extra || []).map((t, id) => ({ t, id }))); c.chosen = []; }
+  if (it.type === 'pick') c.opts = shuffleArr([it.r].concat(it.w));
+  if (it.type === 'type') c.val = '';
+  if (it.type === 'fix') {
+    c.toks = []; let m; const re = /\[\[(.+?)\]\]|(\S+)/g;
+    while ((m = re.exec(it.s))) c.toks.push(m[1] != null ? { t: m[1], bad: true } : { t: m[2], bad: false });
+    c.stage = 1; c.tapped = -1; c.missFind = false; c.opts = shuffleArr([it.r].concat(it.w));
+  }
+}
+function fzItemView() {
+  const S = UI.fz, it = fzItem(), c = fzCur(), n = S.q.length;
+  const top = `${fzHead(`<span class="pill">${S.i + 1} / ${n}</span>`)}<div class="fz-bar"><i style="width:${Math.round(100 * S.i / n)}%"></i></div>`;
+  const opt = (o, k, act) => `<button class="fz-opt ${!c.done ? '' : o === it.r ? 'right' : k === c.pickedK ? 'wrong' : 'off'}" data-act="${act}" data-k="${k}" ${c.done ? 'disabled' : ''}>${esc(o)}</button>`;
+  let body = '';
+  if (it.type === 'build') {
+    body = `<div class="small muted">Собери по-русски${(it.extra || []).length ? ' (есть лишнее)' : ''}:</div><div class="fz-q"><i>${esc(it.en)}</i></div>
+      <div class="fz-ans ${c.done ? (c.right ? 'right' : 'wrong') : ''}">${c.chosen.map((id, j) => { const t = c.pool.find(x => x.id === id).t; return `<button class="fz-t ${fzIsP(t) ? 'p' : ''}" data-act="fzUnpick" data-j="${j}" ${c.done ? 'disabled' : ''}>${esc(t)}</button>`; }).join('') || '<span class="muted small">Нажимай на слова по порядку</span>'}</div>
+      <div class="fz-pool">${c.pool.map(x => `<button class="fz-t ${fzIsP(x.t) ? 'p' : ''} ${c.chosen.indexOf(x.id) > -1 ? 'gone' : ''}" data-act="fzPick" data-id="${x.id}" ${c.done ? 'disabled' : ''}>${esc(x.t)}</button>`).join('')}</div>
+      ${c.done ? fzFeedback(fzJoin(it.answer)) : `<button class="btn" data-act="fzCheck" ${c.chosen.length ? '' : 'disabled'} style="align-self:flex-start">Проверить</button>`}`;
+  } else if (it.type === 'pick') {
+    const long = it.ctx.trim() === '___';
+    body = `<div class="small muted">${long ? 'Как правильно?' : 'Что встанет в пропуск?'}</div>
+      ${long ? '' : `<div class="fz-q">${esc(it.ctx).replace('___', c.done ? `<u>${esc(it.r)}</u>` : '<span class="fz-gap">&nbsp;</span>')}</div>`}
+      <div class="fz-opts ${long || c.opts.some(o => o.length > 18) ? 'col' : ''}">${c.opts.map((o, k) => opt(o, k, 'fzOpt')).join('')}</div>${c.done ? fzFeedback() : ''}`;
+  } else if (it.type === 'type') {
+    body = `<div class="small muted">Скажи одним словом — напиши:</div>
+      <div class="fz-q">${esc(it.s).replace(/\[\[(.+?)\]\]/, (m, x) => c.done ? `<u>${esc(it.r[0])}</u>` : `<s class="muted">${x}</s>`)}</div>
+      <form data-fz="type" class="row wrap" style="gap:10px"><input class="field" id="fzin" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="font-size:22px;max-width:320px" value="${esc(c.val || '')}" ${c.done ? 'disabled' : ''}>${c.done ? '' : '<button class="btn">Проверить</button>'}</form>
+      ${c.done ? fzFeedback(it.r.join(' или ')) : ''}`;
+  } else if (it.type === 'fix') {
+    body = `<div class="small muted">${c.stage === 1 ? 'Найди ошибку — нажми на неё.' : 'Как исправить?'}</div>
+      <div class="fz-sent">${c.toks.map((x, i) => `<button class="fz-tok ${c.stage > 1 && x.bad && !(c.done && c.right) ? 'bad' : ''} ${c.tapped === i && !x.bad ? 'miss' : ''}" data-act="fzTok" data-i="${i}" ${c.stage > 1 ? 'disabled' : ''}>${esc(c.done && x.bad ? it.r : x.t)}</button>`).join('')}</div>
+      ${c.stage === 2 ? `<div class="fz-opts">${c.opts.map((o, k) => opt(o, k, 'fzFix')).join('')}</div>` : ''}${c.done ? fzFeedback(c.right ? '' : it.r) : ''}`;
+  }
+  return `<div class="page">${top}<section class="card stack" style="gap:18px">${body}</section></div>`;
+}
+function fzFeedback(rightText) {
+  const c = fzCur(), fast = c.right && c.ms < FZ_FAST[fzItem().type];
+  return `<div class="stack" style="gap:8px;font-size:18px">${c.right ? `<div><b style="color:var(--green)">Верно!</b> ${fast ? '<span class="fz-fast">⚡ быстро</span>' : ''}</div>`
+      : `<div><b style="color:var(--red)">Не так.</b>${rightText ? ` Правильно: <b>${esc(rightText)}</b>` : ''} <span class="muted small">Это задание вернётся в конце.</span></div>`}
+    <button class="btn" data-act="fzNext" style="align-self:flex-start">Дальше ›</button></div>`;
+}
+function fzAnswer(right) {
+  const S = UI.fz, c = fzCur();
+  c.done = true; c.right = right; c.ms = Date.now() - c.t0;
+  if (!S.again[c.k]) { S.times.push(c.ms); if (right) S.first++; }
+  if (!right && !S.again[c.k]) { S.again[c.k] = 1; S.q.push({ k: c.k }); S.missed.push(c.k); }
+  render();
+}
+function fzFinish() {
+  const S = UI.fz, u = S.u;
+  if (S.sp && S.sp.timer) clearInterval(S.sp.timer);
+  const rounds = S.spAll.concat(S.sp ? [{ ok: S.sp.ok, bad: S.sp.bad, miss: S.sp.miss }] : []);
+  const sp_ok = rounds.reduce((a, x) => a + x.ok, 0), sp_bad = rounds.reduce((a, x) => a + x.bad, 0);
+  const secs = S.times.length ? Math.round(S.times.reduce((a, b) => a + b, 0) / S.times.length / 100) / 10 : 0;
+  const before = fzProg(u.id).stars, first = !drPassed();
+  const row = { id: rid(), date: today(), unit: u.id, first: S.first, total: u.practice.length, secs, sp_ok, sp_bad,
+    miss: JSON.stringify({ items: S.missed, sprint: [].concat(...rounds.map(x => x.miss || [])).slice(0, 40) }) };
+  const c = Math.max(0, num((D.settings || {}).drill_reward, 1));
+  save([{ t: 'Forsazh', rows: [row] }].concat(first ? [ledger('drill', c, today(), 'Форсаж')] : []));
+  if (first && c > 0) toast('+' + coins(c));
+  const p = fzProg(u.id);
+  S.result = { before, stars: p.stars, due: p.due, secs, sp_ok, rounds: rounds.length };
+  S.step = 'done';
+}
+function fzDoneView() {
+  const S = UI.fz, u = S.u, r = S.result;
+  const acc = (S.first + r.sp_ok) / Math.max(1, u.practice.length + r.sp_ok + (S.sp ? S.spAll.concat([S.sp]).reduce((a, x) => a + x.bad, 0) : 0));
+  return `<div class="page">${fzHead()}<section class="card stack" style="gap:12px;align-items:flex-start">
+    <b style="font-size:24px">${acc >= 0.9 ? 'Отлично!' : acc >= 0.7 ? 'Хорошо!' : 'Это правило скоро вернётся'}</b>
+    <div>С первого раза: <b>${S.first} из ${u.practice.length}</b> · в среднем ${r.secs} с на задание${r.rounds ? ' · ⚡ ' + r.sp_ok + ' в спринте' : ''}</div>
+    <div class="fz-stars" style="font-size:28px">${fzStars(r.stars)}</div>
+    <div class="small muted">Это правило снова: ${dateRu(r.due)}.</div>
+    ${S.missed.length ? `<div class="stack" style="gap:6px"><b>Над чем ещё поработать</b>${S.missed.map(k => { const it = u.practice[k]; return `<div class="small">• ${esc(it.type === 'build' ? fzJoin(it.answer) : it.type === 'pick' ? it.ctx.replace('___', it.r) : it.s.replace(/\[\[.+?\]\]/, [].concat(it.r)[0]))}</div>`; }).join('')}</div>` : ''}
+    <div class="row wrap" style="gap:10px">${drPassed() && mangaOn() ? '<a class="btn" href="#/manga">📖 Манга открыта ›</a>' : ''}<a class="btn ghost" href="#/fz">Готово</a></div></section></div>`;
+}
+
+Object.assign(ACTS, {
+  fzGo: el => {
+    const S = UI.fz; if (!S) return;
+    const s = el.dataset.s;
+    if (s === 'sprint') fzSprintStart();
+    else if (s === 'item') { if (S.sp && S.sp.timer) clearInterval(S.sp.timer); S.step = 'item'; S.i = 0; fzPrep(); }
+    else S.step = s;
+    render(); window.scrollTo(0, 0);
+  },
+  fzAgain: () => { const S = UI.fz; if (!S || !S.sp) return; S.spAll.push({ ok: S.sp.ok, bad: S.sp.bad, miss: S.sp.miss }); fzSprintStart(); render(); },
+  fzKey: el => {
+    const sp = UI.fz && UI.fz.sp; if (!sp || sp.lock || sp.over) return;
+    const w = sp.words[sp.i % sp.words.length], good = fzAns(w).split('|').indexOf(el.dataset.b) > -1;
+    if (good) { sp.ok++; sp.flash = 'ok'; } else { sp.bad++; sp.flash = 'no'; sp.miss.push(fzShow(w, true)); }
+    sp.lock = true; render();
+    setTimeout(() => { if (UI.fz && UI.fz.sp === sp) { sp.flash = ''; sp.lock = false; sp.i++; if (!sp.over) render(); } }, good ? 180 : 1100);
+  },
+  fzPick: el => { fzCur().chosen.push(Number(el.dataset.id)); render(); },
+  fzUnpick: el => { fzCur().chosen.splice(Number(el.dataset.j), 1); render(); },
+  fzCheck: () => { const c = fzCur(); fzAnswer(fzJoin(c.chosen.map(id => c.pool.find(x => x.id === id).t)) === fzJoin(fzItem().answer)); },
+  fzOpt: el => { const c = fzCur(); c.pickedK = Number(el.dataset.k); fzAnswer(c.opts[c.pickedK] === fzItem().r); },
+  fzTok: el => {
+    const c = fzCur(), i = Number(el.dataset.i);
+    if (c.toks[i].bad) { c.stage = 2; render(); return; }
+    c.tapped = i; c.missFind = true; render();
+    setTimeout(() => { if (UI.fz && fzCur() === c) { c.stage = 2; render(); } }, 700);
+  },
+  fzFix: el => { const c = fzCur(); c.pickedK = Number(el.dataset.k); fzAnswer(c.opts[c.pickedK] === fzItem().r && !c.missFind); },
+  fzNext: () => { const S = UI.fz; S.i++; if (S.i >= S.q.length) fzFinish(); else fzPrep(); render(); window.scrollTo(0, 0); },
+});
+document.addEventListener('submit', e => {
+  if (!e.target.matches('[data-fz]')) return;
+  e.preventDefault();
+  if (!UI.fz || UI.fz.step !== 'item') return;
+  const c = fzCur(), it = fzItem(), v = ($('#fzin') || {}).value || '';
+  if (!v.trim() || c.done) return;
+  c.val = v; fzAnswer(it.r.some(x => fzNorm(x) === fzNorm(v)));
+});
+
+// ---------------------------------------------------------------- «Мои ошибки» (retired 2026-12-07; data kept) ---
 /* After a text is finished, the AI turns the mistakes of his FIRST draft into practice items (Drills rows:
    a sentence with a gap, the right form, wrong options, how he wrote it). He practises a few a day; an item is
    learnt when he gets it right first time on 2 different days (due again the next day). Weekly writing brings repetition. When he has learnt one
@@ -3365,15 +3612,16 @@ const drDays = () => new Set((D.ledger || []).filter(l => l.kind === 'drill').ma
 const drPassed = () => drDays().has(today());
 // A day he worked on a text in Мастерская opens the manga too (his text was saved that day).
 const wroteToday = () => (D.texts || []).some(r => String(r.updated || '').slice(0, 10) === today() && (r.status === 'writing' || r.status === 'done'));
-const drBlocks = () => drGate() > 0 && (D.drills || []).length > 0 && !drPassed() && !wroteToday() && drDue().length > 0;
+// Since «Форсаж»: the manga waits for the day's first Форсаж session (or a day of writing).
+const drBlocks = () => fzOn() && drGate() > 0 && !drPassed() && !wroteToday();
 const drNeed = n => Math.min(n, Math.max(1, Math.ceil(n * drGate() / 10)));
 function drStreak() { const days = drDays(), d = parseIso(today()); if (!days.has(iso(d))) d.setDate(d.getDate() - 1); let n = 0; while (days.has(iso(d))) { n++; d.setDate(d.getDate() - 1); } return n; }
 function drWeekTiers() { const v = num(S().drill_week, 10); return [[3, Math.max(1, Math.round(v * 0.3))], [5, Math.max(1, Math.round(v * 0.5))], [7, v]]; }
-function drGateLine() { const n = Math.min(DR_SIZE, drDue().length); return `Манга откроется после тренировки «Мои ошибки» на сегодня: ${n} ${plural(n, 'слово', 'слова', 'слов')}, хотя бы ${drNeed(n)} верно с первого раза.`; }
+function drGateLine() { return 'Манга откроется после «Форсажа» на сегодня — это около пяти минут.'; }
 function drLockPage() {
   return `<div class="page"><header class="head">${backBtn('home')}<h1>Манга</h1></header><section class="card stack" style="gap:12px;align-items:flex-start">
-    <div style="font-size:40px">🔒</div><b style="font-size:20px">Сначала — «Мои ошибки»</b><div>${drGateLine()}</div><div class="small muted">Это пара минут. Потом манга открыта на весь день.</div>
-    <a class="btn" href="#/drill" style="width:auto">Тренироваться ›</a></section></div>`;
+    <div style="font-size:40px">🔒</div><b style="font-size:20px">Сначала — «Форсаж»</b><div>${drGateLine()}</div><div class="small muted">Это пара минут. Потом манга открыта на весь день.</div>
+    <a class="btn" href="#/fz" style="width:auto">Тренироваться ›</a></section></div>`;
 }
 function drMoreQ() {
   const rank = x => String(x.ok) === '0' ? 0 : String(x.ok) === '' ? 1 : 2;
@@ -3421,7 +3669,8 @@ function drillTile() {
 }
 const drCtx = (ctx, fill, cls) => esc(ctx).replace('___', fill == null ? '<span class="dgap">___</span>' : `<span class="${cls || 'wgood'}">${esc(fill)}</span>`);
 
-VIEWS.drill = () => {
+VIEWS.drill = () => { location.hash = '#/fz'; return null; };
+VIEWS.drillOld = () => {
   const all = D.drills || [];
   const head = `<header class="head">${backBtn('home')}<h1>Мои ошибки</h1></header>`;
   if (!all.length) return `<div class="page">${head}<div class="empty">Здесь будут упражнения на ошибки из твоих текстов.</div></div>`;
@@ -3524,7 +3773,7 @@ VIEWS.wpar = r => {
   const box = (title, html) => `<section class="stack" style="gap:6px;padding-top:14px;border-top:1px solid var(--line)"><h3 style="margin:0">${title}</h3>${html}</section>`;
   return `<div class="page white full"><header class="head">${backBtn('parent')}<h1>${esc(d.title || t.title)}</h1></header>
     <div class="small muted">${esc(t.title)} · начат ${dateRu(row.started)} · ${row.status === 'done' ? 'готов ' + dateRu(row.updated) : 'шаг ' + wStepNo(t, num(row.step, 1)) + ' из ' + wSteps(t)}</div>
-    ${row.status === 'done' ? `<div class="row wrap" style="gap:10px">${(D.drills || []).some(x => x.text_id === row.id) ? `<a class="btn ghost" href="#/wfix/${row.id}" style="width:auto">Разбор ошибок</a>` : `<button class="btn ghost" data-act="wDeck" data-id="${row.id}" style="width:auto">Сделать упражнения на ошибки</button>`}</div>` : ''}
+    ${row.status === 'done' ? `<div class="row wrap" style="gap:10px">${(D.drills || []).some(x => x.text_id === row.id) ? `<a class="btn ghost" href="#/wfix/${row.id}" style="width:auto">Разбор ошибок</a>` : ''}</div>` : ''}
     ${row.status === 'done' ? `<div class="row wrap" style="gap:10px"><button class="btn ghost" data-act="wShare" data-id="${row.id}" style="width:auto">Поделиться ссылкой</button>${d.share ? `<span class="small muted">Ссылка открыта.</span><button class="btn ghost small" data-act="wUnshare" data-id="${row.id}" style="width:auto">Закрыть ссылку</button>` : ''}</div>` : ''}
     ${box(t.parts ? 'Место' : 'Подарок', `<div><b>${esc(g[0])}</b> — ${esc(g[1])}</div>`)}
     ${box('Шаг 1 · ответы на вопросы', t.questions.map((q, i) => `<div><b class="small">${esc(q.q)}</b><div>${esc((d.ans || [])[i] || '—')} ${(d.ok || [])[i] ? `<span class="pill green">${(d.shown || [])[i] ? 'показан ответ' : num((d.tries || [])[i], 0) ? 'со 2-й попытки' : 'принято'}</span>` : ''}</div></div>`).join('')
