@@ -16,7 +16,7 @@ const yes = v => v === true || v === 'true';
 const fmt = n => Number(n).toLocaleString(EN() ? 'en-GB' : 'ru-RU');
 const IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
-const APP_VERSION = 81; // keep equal to the number in sw.js's CACHE name
+const APP_VERSION = 82; // keep equal to the number in sw.js's CACHE name
 
 // The English copy lives at /polka-en/ (outside this app's scope, so phones keep them as two apps)
 // and loads its code from /polka/. It keeps its own storage keys.
@@ -2400,6 +2400,7 @@ VIEWS.parent = () => {
       <div class="row" style="margin-top:14px"><span class="grow">Поправить баланс</span><button class="btn ghost small" data-act="adjust" data-m="-5">−5</button><button class="btn ghost small" data-act="adjust" data-m="5">+5</button></div>
     </section>
     ${writeParentHtml()}
+    ${fzOn() && (D.forsazh || []).some(x => x.unit && fzUnit(x.unit)) ? fzParentHtml() : ''}
     <section class="stack" style="padding-top:18px;border-top:1px solid var(--line);gap:0"><h2 style="margin:0 0 6px">Вопросы к ИИ</h2>
       <div class="stepper"><span class="grow">Вопросы о книгах (Gemini)</span><button class="btn small ${aiOn() ? 'ghost' : ''}" data-act="toggleAi" style="width:auto">${aiOn() ? 'Выключить' : 'Включить'}</button></div>
       ${step('Вопросов в день', 'ai_per_day', 5, 0, 50, v => v ? v + '' : 'без ограничения')}
@@ -3356,8 +3357,12 @@ function wKeepPlan(d) { [1, 2, 3].forEach(i => { const el = $('#wp' + i); if (el
 const FZ_INTERVAL = [1, 2, 5, 14], FZ_PER_DAY = 2, FZ_FAST = { pick: 4000, fix: 6000, build: 15000, type: 8000 };
 const fzOn = () => !EN() && typeof FZ_UNITS !== 'undefined' && FZ_UNITS.length > 0;
 const fzUnit = id => (typeof FZ_UNITS !== 'undefined' ? FZ_UNITS : []).find(u => u.id === id);
-const fzRows = () => (D.forsazh || []).slice().sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)));
-const fzTodayN = () => (D.forsazh || []).filter(x => String(x.date) === today()).length;
+// A session's row is saved from the start and updated after every step and answer (step = where he is, state = what is
+// needed to resume). Only finished rows (step 'done'; older rows have no step) count for stars, the daily limit and the key.
+const fzFull = x => !x.step || x.step === 'done';
+const fzRows = () => (D.forsazh || []).filter(fzFull).sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)));
+const fzTodayN = () => (D.forsazh || []).filter(x => fzFull(x) && String(x.date) === today()).length;
+const fzPartial = id => (D.forsazh || []).filter(x => !fzFull(x) && String(x.date) === today() && fzUnit(x.unit) && (!id || x.unit === id)).pop();
 function fzProg(id) {
   const p = { stars: 0, runs: 0, last: '', due: '', best: 0 };
   fzRows().filter(x => x.unit === id).forEach(x => {
@@ -3370,7 +3375,9 @@ function fzProg(id) {
 }
 /** Today's rule: an overdue one with the fewest stars, else the next new one (units are in order of how often he slips). */
 function fzToday() {
-  const done = new Set((D.forsazh || []).filter(x => String(x.date) === today()).map(x => x.unit));
+  const part = fzPartial();
+  if (part) return fzUnit(part.unit);
+  const done = new Set((D.forsazh || []).filter(x => fzFull(x) && String(x.date) === today()).map(x => x.unit));
   const cand = FZ_UNITS.filter(u => !done.has(u.id));
   const due = cand.filter(u => { const p = fzProg(u.id); return p.runs && p.due <= today(); })
     .sort((a, b) => fzProg(a.id).stars - fzProg(b.id).stars || fzProg(a.id).due.localeCompare(fzProg(b.id).due));
@@ -3384,7 +3391,7 @@ const fzNorm = s => String(s).toLowerCase().replace(/ё/g, 'е').replace(/[^а-�
 function fzTile() {
   if (!fzOn()) return '';
   const t = fzToday(), n = fzTodayN();
-  const line = n >= FZ_PER_DAY || !t ? 'На сегодня всё' : (n ? 'Можно ещё одно: ' : 'Сегодня: ') + t.title;
+  const line = n >= FZ_PER_DAY || !t ? 'На сегодня всё' : (fzPartial() ? 'Продолжить: ' : n ? 'Можно ещё одно: ' : 'Сегодня: ') + t.title;
   return `<a class="tile light row" href="#/fz" style="gap:14px;flex-direction:row;align-items:center"><span style="font-size:28px">⚡</span>
     <div class="grow"><div class="t">Работа над ошибками</div><div class="small muted">${esc(line)}${drStreak() ? ' · 🔥 ' + drStreak() : ''}${drBlocks() ? ' · <b style="color:var(--amber)">сначала это</b>' : ''}</div></div><span class="pill">›</span></a>`;
 }
@@ -3395,7 +3402,8 @@ VIEWS.fz = r => {
     const u = fzUnit(r.a); if (!u) { location.hash = '#/fz'; return null; }
     if (!UI.fz || UI.fz.u.id !== u.id) {
       if (fzTodayN() >= FZ_PER_DAY) { location.hash = '#/fz'; return null; }
-      fzStart(u);
+      const part = fzPartial(u.id);
+      if (!(part && fzResume(u, part))) fzStart(u);
     }
     return fzView();
   }
@@ -3404,7 +3412,7 @@ VIEWS.fz = r => {
   return `<div class="page">${`<header class="head">${backBtn('home')}<h1>Работа над ошибками</h1>${drStreak() ? `<span class="pill">🔥 ${drStreak()}</span>` : ''}</header>`}
     <div class="muted">Одно правило за раз, около пяти минут. Сначала правило и примеры, потом тренировка.</div>
     ${n < FZ_PER_DAY && t ? `<a class="card row" href="#/fz/${t.id}" style="gap:14px;background:var(--dark);color:#fff;border-color:var(--dark)">
-        <span style="font-size:34px">⚡</span><div class="grow"><div class="small" style="color:var(--dark-muted)">${n ? 'Можно ещё одно сегодня' : 'Сегодня'}</div><b style="font-size:20px">${esc(t.title)}</b><div class="small" style="color:var(--dark-muted)">${esc(t.sub)}</div></div><span class="pill" style="color:var(--ink)">Начать ›</span></a>`
+        <span style="font-size:34px">⚡</span><div class="grow"><div class="small" style="color:var(--dark-muted)">${fzPartial() ? 'Продолжить с того места, где остановился' : n ? 'Можно ещё одно сегодня' : 'Сегодня'}</div><b style="font-size:20px">${esc(t.title)}</b><div class="small" style="color:var(--dark-muted)">${esc(t.sub)}</div></div><span class="pill" style="color:var(--ink)">Начать ›</span></a>`
       : `<div class="card"><b>На сегодня всё.</b> <span class="muted">${drPassed() && mangaOn() ? 'Манга открыта. ' : ''}Завтра — следующее правило.</span></div>`}
     <h2 style="margin:8px 0 0">Все правила</h2>
     ${FZ_UNITS.map(u => { const p = fzProg(u.id), open = n < FZ_PER_DAY; return `<${open ? `a href="#/fz/${u.id}"` : 'div'} class="card row" style="gap:14px">
@@ -3415,8 +3423,36 @@ VIEWS.fz = r => {
 
 function fzStart(u) {
   fzStop();
-  UI.fz = { u, step: 'rule', q: shuffleArr(u.practice.map((x, k) => ({ k }))), i: 0, first: 0, again: {}, times: [], missed: [], sp: null, spAll: [] };
+  UI.fz = { u, rowId: rid(), date: today(), step: 'rule', q: shuffleArr(u.practice.map((x, k) => ({ k }))), i: 0, first: 0, again: {}, times: [], missed: [], sp: null, spAll: [] };
+  fzRec();
 }
+/** Back to where he stopped today (same row). A sprint cut short starts again; a finished sprint goes on to the tasks. */
+function fzResume(u, row) {
+  let st; try { st = JSON.parse(row.state || '{}'); } catch (e) { return false; }
+  const n = u.practice.length;
+  if (!Array.isArray(st.q) || st.q.some(k => !(k >= 0 && k < n))) return false;
+  fzStop();
+  let miss = []; try { miss = JSON.parse(row.miss || '{}').items || []; } catch (e) { /* none */ }
+  const S = UI.fz = { u, rowId: row.id, date: String(row.date), step: st.step || 'rule', q: st.q.map(k => ({ k })), i: num(st.i, 0), first: num(row.first, 0),
+    again: st.again || {}, times: st.times || [], missed: miss, sp: null, spAll: st.spAll || [] };
+  if (S.step === 'sprint') { if (S.spAll.length) S.step = 'item'; else { fzSprintStart(); return true; } }
+  if (S.step === 'item') { if (S.i >= S.q.length) { S.i = S.q.length - 1; fzFinish(); } else fzPrep(); }
+  return true;
+}
+/** Everything so far, as one Forsazh row (the same id from start to finish). */
+function fzRow(step) {
+  const S = UI.fz, u = S.u, cur = S.q[S.i];
+  const rounds = S.spAll.concat(S.sp && S.sp.over ? [S.sp] : []).map(x => ({ ok: x.ok, bad: x.bad, miss: x.miss || [] }));
+  const sp_ok = rounds.reduce((a, x) => a + x.ok, 0), sp_bad = rounds.reduce((a, x) => a + x.bad, 0);
+  const secs = S.times.length ? Math.round(S.times.reduce((a, b) => a + b, 0) / S.times.length / 100) / 10 : 0;
+  const at = S.step === 'item' ? S.i + (cur && cur.done ? 1 : 0) : 0;
+  const row = { id: S.rowId, date: S.date, unit: u.id, first: S.first, total: u.practice.length, secs, sp_ok, sp_bad,
+    miss: JSON.stringify({ items: S.missed, sprint: [].concat(...rounds.map(x => x.miss)).slice(0, 40) }),
+    step: step || S.step, state: step === 'done' ? '' : JSON.stringify({ step: S.step, q: S.q.map(x => x.k), i: at, again: S.again, times: S.times, spAll: rounds }) };
+  return { row, rounds, sp_ok, secs };
+}
+function fzRec() { if (UI.fz && UI.fz.step !== 'done') save([{ t: 'Forsazh', rows: [fzRow().row] }]); }
+const fzSteps = () => UI.fz.u.sprint ? 4 : 3;
 function fzStop() { if (UI.fz && UI.fz.sp) clearInterval(UI.fz.sp.timer); if (UI.fz && UI.fz.step !== 'done') UI.fz = null; else if (UI.fz) UI.fz = null; }
 const fzCur = () => UI.fz.q[UI.fz.i];
 const fzItem = () => UI.fz.u.practice[fzCur().k];
@@ -3424,11 +3460,11 @@ function fzHead(right) { return `<header class="head"><a class="icon-btn" href="
 
 function fzView() {
   const S = UI.fz, u = S.u;
-  if (S.step === 'rule') return `<div class="page">${fzHead('<span class="pill">правило</span>')}
+  if (S.step === 'rule') return `<div class="page">${fzHead(`<span class="pill">шаг 1 из ${fzSteps()}</span>`)}
     <section class="card fz-rule">${u.rule.map(p => `<p>${p}</p>`).join('')}</section>
     ${fzProg(u.id).runs ? '<div class="small muted">Ты уже встречал это правило — освежи и вперёд.</div>' : ''}
     <button class="btn" data-act="fzGo" data-s="ex" style="align-self:flex-start">Покажи, как это звучит ›</button></div>`;
-  if (S.step === 'ex') return `<div class="page">${fzHead('<span class="pill">примеры</span>')}
+  if (S.step === 'ex') return `<div class="page">${fzHead(`<span class="pill">шаг 2 из ${fzSteps()}</span>`)}
     <section class="card">${u.examples.map(e => `<div class="fz-ex"><div class="fz-ru">${e.ru}</div><div class="small muted">${esc(e.en)}</div></div>`).join('')}</section>
     <section class="card stack" style="gap:10px"><b>Как было в твоих рассказах</b>
       <div class="fz-his">${u.his.map(h => `<span class="bad">${esc(h[0])}</span><span class="muted">→</span><span class="good">${esc(h[1])}</span>`).join('')}</div></section>
@@ -3447,21 +3483,26 @@ function fzSprintStart() {
   if (S.sp && S.sp.timer) clearInterval(S.sp.timer);
   S.sp = { left: 120, words: shuffleArr(S.u.sprint.words), i: 0, ok: 0, bad: 0, miss: [], flash: '', lock: false };
   S.step = 'sprint';
-  S.sp.timer = setInterval(() => {
-    const sp = UI.fz && UI.fz.sp;
-    if (!sp || route().name !== 'fz') { clearInterval(S.sp.timer); return; }
+  fzRun(S.sp);
+}
+// The clock stops when he leaves the page and goes on when he is back (it used to stay frozen, so the sprint never ended).
+function fzRun(sp) {
+  sp.timer = setInterval(() => {
+    if (!UI.fz || UI.fz.sp !== sp || route().name !== 'fz') { clearInterval(sp.timer); sp.timer = null; return; }
     sp.left--; const t = $('#fztm'); if (t) t.textContent = sp.left + ' с';
-    if (sp.left <= 0) { clearInterval(sp.timer); sp.over = true; render(); }
+    if (sp.left <= 0) { clearInterval(sp.timer); sp.timer = null; sp.over = true; fzRec(); render(); }
   }, 1000);
 }
 function fzSprintView() {
   const S = UI.fz, sp = S.sp, u = S.u, cfg = u.sprint;
+  if (!sp.over && !sp.timer) fzRun(sp);
   if (sp.over) {
     const best = Math.max(fzProg(u.id).best, ...S.spAll.map(x => x.ok), sp.ok);
     return `<div class="page">${fzHead()}<section class="card stack" style="gap:12px;align-items:center;text-align:center">
       <div style="font-size:40px">⚡</div><b style="font-size:24px">${sp.ok} верно за 2 минуты</b>
       <div class="muted">${sp.bad ? 'Ошибки: ' + sp.miss.map(esc).join(', ') : 'Без ошибок!'}</div>
       ${best ? `<div class="small">Рекорд: ${best}${sp.ok >= best && sp.ok > 0 ? ' — новый!' : ''}</div>` : ''}
+      <div style="font-size:17px"><b>Это ещё не конец.</b> Шаг 4 из 4 — ${u.practice.length} заданий. После них откроются книги и манга.</div>
       <div class="row wrap" style="gap:10px;justify-content:center"><button class="btn ghost" data-act="fzAgain">Ещё раунд ⚡</button><button class="btn" data-act="fzGo" data-s="item">Дальше ›</button></div></section></div>`;
   }
   const w = sp.words[sp.i % sp.words.length], long = cfg.dash || cfg.pre;
@@ -3524,17 +3565,15 @@ function fzAnswer(right) {
   c.done = true; c.right = right; c.ms = Date.now() - c.t0;
   if (!S.again[c.k]) { S.times.push(c.ms); if (right) S.first++; }
   if (!right && !S.again[c.k]) { S.again[c.k] = 1; S.q.push({ k: c.k }); S.missed.push(c.k); }
+  fzRec();
   render();
 }
 function fzFinish() {
   const S = UI.fz, u = S.u;
   if (S.sp && S.sp.timer) clearInterval(S.sp.timer);
-  const rounds = S.spAll.concat(S.sp ? [{ ok: S.sp.ok, bad: S.sp.bad, miss: S.sp.miss }] : []);
-  const sp_ok = rounds.reduce((a, x) => a + x.ok, 0), sp_bad = rounds.reduce((a, x) => a + x.bad, 0);
-  const secs = S.times.length ? Math.round(S.times.reduce((a, b) => a + b, 0) / S.times.length / 100) / 10 : 0;
+  if (S.sp) S.sp.over = true;
+  const { row, rounds, sp_ok, secs } = fzRow('done');
   const before = fzProg(u.id).stars, first = !drPassed();
-  const row = { id: rid(), date: today(), unit: u.id, first: S.first, total: u.practice.length, secs, sp_ok, sp_bad,
-    miss: JSON.stringify({ items: S.missed, sprint: [].concat(...rounds.map(x => x.miss || [])).slice(0, 40) }) };
   const c = Math.max(0, num((D.settings || {}).drill_reward, 1));
   save([{ t: 'Forsazh', rows: [row] }].concat(first ? [ledger('drill', c, today(), 'Работа над ошибками')] : []));
   if (first && c > 0) toast('+' + coins(c));
@@ -3561,6 +3600,7 @@ Object.assign(ACTS, {
     if (s === 'sprint') fzSprintStart();
     else if (s === 'item') { if (S.sp && S.sp.timer) clearInterval(S.sp.timer); S.step = 'item'; S.i = 0; fzPrep(); }
     else S.step = s;
+    fzRec();
     render(); window.scrollTo(0, 0);
   },
   fzAgain: () => { const S = UI.fz; if (!S || !S.sp) return; S.spAll.push({ ok: S.sp.ok, bad: S.sp.bad, miss: S.sp.miss }); fzSprintStart(); render(); },
@@ -3592,6 +3632,30 @@ document.addEventListener('submit', e => {
   if (!v.trim() || c.done) return;
   c.val = v; fzAnswer(it.r.some(x => fzNorm(x) === fzNorm(v)));
 });
+
+/** Parent page: the last sessions and how far each one got. */
+function fzParentHtml() {
+  const where = x => {
+    if (fzFull(x)) return '<b style="color:var(--green)">закончил</b>';
+    let st = {}; try { st = JSON.parse(x.state || '{}'); } catch (e) { /* none */ }
+    const n = (st.q || []).length;
+    return '<b style="color:var(--amber)">остановился: ' + ({ rule: 'на правиле', ex: 'на примерах', sprint: 'на спринте' }[x.step] || (x.step === 'item' ? 'задание ' + Math.min(num(st.i, 0) + 1, n) + ' из ' + n : esc(x.step))) + '</b>';
+  };
+  const rows = (D.forsazh || []).filter(x => fzUnit(x.unit)).slice(-8).reverse();
+  return `<section class="stack" style="padding-top:18px;border-top:1px solid var(--line);gap:6px"><h2 style="margin:0">Работа над ошибками</h2>
+    ${rows.map(x => `<div class="small"><b>${esc(dateRu(String(x.date)))}</b> · ${esc(fzUnit(x.unit).title)} · ${where(x)}<div class="muted">задания с первого раза: ${num(x.first, 0)} из ${num(x.total, 0)}${num(x.sp_ok, 0) + num(x.sp_bad, 0) ? ' · спринт: верно ' + num(x.sp_ok, 0) + ', ошибок ' + num(x.sp_bad, 0) : ''}</div></div>`).join('')}</section>`;
+}
+
+// Script errors on his device go to the Bugs table (where = 'js …'), at most 5 per app start, so a crash we never see here is still on record.
+(() => {
+  let n = 0;
+  const rep = m => {
+    if (IS_LOCAL || !D || !connected() || /fetch|network|load failed|timeout|abort|Нет связи/i.test(String(m)) || n++ >= 5) return;
+    try { save([{ t: 'Bugs', rows: [{ id: rid(), date: today(), where: 'js ' + location.hash.slice(0, 60), text: String(m).slice(0, 600), app: 'v' + APP_VERSION, device: navigator.userAgent.slice(0, 200) }] }]); } catch (e) { /* ignore */ }
+  };
+  window.addEventListener('error', e => rep((e.message || 'error') + ' @ ' + String(e.filename || '').split('/').pop() + ':' + e.lineno + ':' + e.colno + (e.error && e.error.stack ? '\n' + String(e.error.stack).slice(0, 400) : '')));
+  window.addEventListener('unhandledrejection', e => rep('promise: ' + ((e.reason && (e.reason.stack || e.reason.message)) || e.reason)));
+})();
 
 // ---------------------------------------------------------------- «Мои ошибки» (retired 2026-12-07; data kept) ---
 /* After a text is finished, the AI turns the mistakes of his FIRST draft into practice items (Drills rows:
