@@ -1,6 +1,6 @@
 // Caches the app shell and every book opened, so reading works without wifi.
 // Progress is cached separately by app.js in localStorage and sent when there is signal.
-const CACHE = 'polka-v82';
+const CACHE = 'polka-v83';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'mock.js', 'catalog.js', 'forsazh.js', 'manifest.webmanifest', 'icon-192.png'];
 
 self.addEventListener('install', e => {
