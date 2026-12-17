@@ -424,3 +424,18 @@ input.field { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px 
 .fz-key { width: 140px; height: 110px; border-radius: 22px; font-size: 52px; font-weight: 700; background: var(--dark); color: #FFFFFF; touch-action: manipulation; }
 .fz-key.end { width: 150px; height: 96px; font-size: 34px; }
 .fz-fast { color: var(--amber-ink); background: var(--amber-soft); border-radius: 99px; padding: 2px 10px; font-size: 14px; font-weight: 700; }
+.fz-pow-wrap { margin: 4px 0 14px; }
+.fz-pow { position: relative; height: 26px; background: var(--soft); border-radius: 99px; border: 1px solid var(--line2); }
+.fz-pow i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--blue), var(--green)); transition: width .35s cubic-bezier(.3, 1.4, .6, 1); }
+.fz-pow.hit i { background: var(--red); transition: width .5s ease-in; }
+.fz-pow.hit { animation: fzShake .4s; }
+.fz-pow.star i { background: linear-gradient(90deg, var(--green), var(--amber)); }
+.fz-line { position: absolute; top: -6px; bottom: -6px; width: 0; border-left: 3px dashed var(--amber); }
+.fz-line b { position: absolute; top: -22px; left: -11px; font-size: 18px; }
+.fz-delta { position: absolute; top: -2px; margin-left: 8px; text-shadow: 0 0 4px #fff, 0 0 2px #fff; font-weight: 800; font-size: 20px; pointer-events: none; animation: fzFloat .9s ease-out forwards; }
+.fz-delta.ok { color: var(--green); }
+.fz-delta.no { color: var(--red); font-size: 26px; }
+.fz-pts { margin-top: 8px; font-size: 16px; color: var(--muted); }
+.fz-pts b { font-size: 22px; color: var(--ink, inherit); }
+@keyframes fzFloat { 0% { opacity: 1; transform: translateY(0); } 60% { opacity: 1; } 100% { opacity: 0; transform: translateY(-28px); } }
+@keyframes fzShake { 0%, 100% { transform: none; } 20% { transform: translateX(-8px); } 40% { transform: translateX(7px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }

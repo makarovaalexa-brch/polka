@@ -16,7 +16,7 @@ const yes = v => v === true || v === 'true';
 const fmt = n => Number(n).toLocaleString(EN() ? 'en-GB' : 'ru-RU');
 const IS_LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 
-const APP_VERSION = 83; // keep equal to the number in sw.js's CACHE name
+const APP_VERSION = 84; // keep equal to the number in sw.js's CACHE name
 
 // The English copy lives at /polka-en/ (outside this app's scope, so phones keep them as two apps)
 // and loads its code from /polka/. It keeps its own storage keys.
@@ -3360,16 +3360,26 @@ const fzUnit = id => (typeof FZ_UNITS !== 'undefined' ? FZ_UNITS : []).find(u =>
 // A session's row is saved from the start and updated after every step and answer (step = where he is, state = what is
 // needed to resume). Only finished rows (step 'done'; older rows have no step) count for stars, the daily limit and the key.
 const fzFull = x => !x.step || x.step === 'done';
-const fzRows = () => (D.forsazh || []).filter(fzFull).sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)));
+const fzRows = () => (D.forsazh || []).filter(fzFull).sort((a, b) => String(a.date).localeCompare(String(b.date))); // stable: same-day rows stay in saved order (ids are random)
 const fzTodayN = () => (D.forsazh || []).filter(x => fzFull(x) && String(x.date) === today()).length;
 const fzPartial = id => (D.forsazh || []).filter(x => !fzFull(x) && String(x.date) === today() && fzUnit(x.unit) && (!id || x.unit === id)).pop();
+// Sprint points: +1 for a right answer, -FZ_HIT for a mistake, so speed and accuracy both count. The best round of a
+// session decides its star: FZ_STAR points or more is +1, under FZ_LOW is -1. Rules without a sprint: % right in the tasks.
+const FZ_HIT = 3, FZ_STAR = 30, FZ_LOW = 10, FZ_TOP = 60;
+const fzOch = n => plural(Math.abs(n), 'очко', 'очка', 'очков');
+const fzPts = r => num(r.ok, 0) - FZ_HIT * num(r.bad, 0);
+function fzRowPts(x) {
+  if (!(num(x.sp_ok, 0) + num(x.sp_bad, 0))) return null;
+  let rs = null; try { rs = (JSON.parse(x.miss || '{}') || {}).rounds; } catch (e) {}
+  return rs && rs.length ? Math.max(...rs.map(fzPts)) : fzPts({ ok: x.sp_ok, bad: x.sp_bad });
+}
 function fzProg(id) {
   const p = { stars: 0, runs: 0, last: '', due: '', best: 0 };
   fzRows().filter(x => x.unit === id).forEach(x => {
-    const ok = num(x.first, 0) + num(x.sp_ok, 0), all = num(x.total, 0) + num(x.sp_ok, 0) + num(x.sp_bad, 0);
-    const acc = all ? ok / all : 0;
-    if (acc >= 0.9) p.stars = Math.min(3, p.stars + 1); else if (acc < 0.7) p.stars = Math.max(0, p.stars - 1);
-    p.runs++; p.last = String(x.date); p.due = addDays(p.last, FZ_INTERVAL[p.stars]); p.best = Math.max(p.best, num(x.sp_ok, 0));
+    const pts = fzRowPts(x), acc = num(x.total, 0) ? num(x.first, 0) / num(x.total, 0) : 0;
+    const up = pts === null ? acc >= 0.9 : pts >= FZ_STAR, down = pts === null ? acc < 0.7 : pts < FZ_LOW;
+    if (up) p.stars = Math.min(3, p.stars + 1); else if (down) p.stars = Math.max(0, p.stars - 1);
+    p.runs++; p.last = String(x.date); p.due = addDays(p.last, FZ_INTERVAL[p.stars]); if (pts !== null) p.best = Math.max(p.best, pts);
   });
   return p;
 }
@@ -3447,7 +3457,7 @@ function fzRow(step) {
   const secs = S.times.length ? Math.round(S.times.reduce((a, b) => a + b, 0) / S.times.length / 100) / 10 : 0;
   const at = S.step === 'item' ? S.i + (cur && cur.done ? 1 : 0) : 0;
   const row = { id: S.rowId, date: S.date, unit: u.id, first: S.first, total: u.practice.length, secs, sp_ok, sp_bad,
-    miss: JSON.stringify({ items: S.missed, sprint: [].concat(...rounds.map(x => x.miss)).slice(0, 40) }),
+    miss: JSON.stringify({ items: S.missed, sprint: [].concat(...rounds.map(x => x.miss)).slice(0, 40), rounds: rounds.map(x => ({ ok: x.ok, bad: x.bad })) }),
     step: step || S.step, state: step === 'done' ? '' : JSON.stringify({ step: S.step, q: S.q.map(x => x.k), i: at, again: S.again, times: S.times, spAll: rounds }) };
   return { row, rounds, sp_ok, secs };
 }
@@ -3481,7 +3491,7 @@ function fzView() {
     <button class="btn" data-act="fzGo" data-s="item" style="align-self:flex-start">Тренироваться ›</button></div>`;
   if (S.step === 'sprintGo') return `<div class="page">${fzHead(`<span class="pill">шаг 4 из 4</span>`)}<section class="card stack" style="gap:14px;align-items:center;text-align:center">
       <div style="font-size:44px">⚡</div><b style="font-size:24px">Последний шаг — спринт</b>
-      <div style="font-size:18px">2 минуты: отвечай как можно быстрее.<br>Когда время выйдет — всё готово${drPassed() ? '' : ', и книги с мангой откроются'}.</div>
+      <div style="font-size:18px">2 минуты. Верный ответ: <b style="color:var(--green)">+1</b>, ошибка: <b style="color:var(--red)">−${FZ_HIT}</b>.<br>Быстро и без ошибок — дотянешь до ⭐ (${FZ_STAR} очков) и получишь звезду.<br>Когда время выйдет — всё готово${drPassed() ? '' : ', и книги с мангой откроются'}.</div>
       <button class="btn" data-act="fzGo" data-s="sprint" style="width:auto">Старт ⚡</button></section></div>`;
   if (S.step === 'sprint') return fzSprintView();
   if (S.step === 'item') return fzItemView();
@@ -3514,11 +3524,25 @@ function fzSprintView() {
   if (sp.over) return fzDoneView();
   const w = sp.words[sp.i % sp.words.length], long = cfg.dash || cfg.pre;
   return `<div class="page">${fzHead(`<span class="pill" id="fztm" style="font-weight:700">${sp.left} с</span>`)}
-    <section class="card fz-sprint"><div class="small muted">${esc(cfg.ask || 'Какая буква? Быстро!')}</div>
+    <section class="card fz-sprint">${fzPowHtml(sp)}<div class="small muted">${esc(cfg.ask || 'Какая буква? Быстро!')}</div>
       <div class="fz-word ${sp.flash} ${long ? 'long' : ''}">${esc(fzShow(w, !!sp.flash))}</div>
       <div class="fz-keys">${fzKeys(w).map(b => `<button class="fz-key ${long ? 'end' : ''}" data-act="fzKey" data-b="${esc(b)}">${cfg.dash ? '-' : ''}${esc(b)}${cfg.pre ? '-' : ''}</button>`).join('')}</div>
       ${cfg.hint ? `<div class="tiny muted" style="margin-top:8px">${esc(cfg.hint)}</div>` : ''}
-      <div class="small muted" style="margin-top:14px">Верно: ${sp.ok}</div></section></div>`;
+      </section></div>`;
+}
+/** The points bar: rises a little with every right answer, drops hard on a mistake; the ⭐ line is where the star is. */
+const fzPowPct = v => Math.max(0, Math.min(100, v / FZ_TOP * 100));
+function fzPowHtml(sp) {
+  const v = fzPts(sp), shown = sp.shown == null ? v : sp.shown, star = v >= FZ_STAR;
+  return `<div class="fz-pow-wrap"><div class="fz-pow ${sp.flash === 'no' ? 'hit' : ''} ${star ? 'star' : ''}"><i id="fzpow" style="width:${fzPowPct(shown)}%"></i>
+      <span class="fz-line" style="left:${fzPowPct(FZ_STAR)}%"><b>⭐</b></span>
+      ${sp.flash ? `<span class="fz-delta ${sp.flash}" style="left:${fzPowPct(v)}%">${sp.flash === 'ok' ? '+1' : '−' + FZ_HIT}</span>` : ''}</div>
+    <div class="fz-pts"><b id="fzpts">${v}</b> ${fzOch(v)} · ${star ? '⭐ есть!' : 'до ⭐ ' + (FZ_STAR - v)}</div></div>`;
+}
+/** Slide the bar from where it was to the new value (render() rebuilds it, so the move is started by hand). */
+function fzPowGo(sp) {
+  const v = fzPts(sp); sp.shown = v;
+  requestAnimationFrame(() => requestAnimationFrame(() => { const b = $('#fzpow'); if (b) b.style.width = fzPowPct(v) + '%'; }));
 }
 
 // --- the other items
@@ -3592,18 +3616,21 @@ function fzFinish() {
 function fzMore() {
   const S = UI.fz, { row, rounds, sp_ok } = fzRow('done');
   save([{ t: 'Forsazh', rows: [row] }]);
-  Object.assign(S.result, { sp_ok, rounds: rounds.length });
+  const p = fzProg(S.u.id);
+  Object.assign(S.result, { sp_ok, rounds: rounds.length, stars: p.stars, due: p.due });
   S.step = 'done';
 }
 function fzDoneView() {
   const S = UI.fz, u = S.u, r = S.result, last = S.sp && S.sp.over ? S.sp : null;
-  const prev = Math.max(r.bestBefore || 0, ...S.spAll.map(x => x.ok));
+  const prev = Math.max(r.bestBefore || 0, ...S.spAll.map(fzPts)), pts = last ? fzPts(last) : 0;
+  const best = Math.max(pts, ...S.spAll.map(fzPts)), hasPrev = r.bestBefore > 0 || S.spAll.length;
   const open = drPassed() ? (mangaOn() ? 'Книги и манга открыты.' : 'Книги открыты.') : '';
   const fixed = k => { const it = u.practice[k]; return it.type === 'build' ? fzJoin(it.answer) : it.type === 'pick' ? it.ctx.replace('___', it.r) : it.s.replace(/\[\[.+?\]\]/, [].concat(it.r)[0]); };
   return `<div class="page">${fzHead()}<section class="card stack" style="gap:12px;align-items:flex-start">
     <div style="font-size:44px">🎉</div><b style="font-size:26px">Готово!${open ? ' ' + open : ''}</b>
     <div>Задания с первого раза: <b>${S.first} из ${u.practice.length}</b></div>
-    ${last ? `<div>⚡ Спринт: <b>${last.ok} верно</b> за 2 минуты${last.ok > prev && prev > 0 ? ' — новый рекорд!' : prev ? ' · рекорд ' + Math.max(prev, last.ok) : ''}</div>` : ''}
+    ${last ? `<div>⚡ Спринт: <b>${pts} ${fzOch(pts)}</b> (верно ${last.ok} × 1${last.bad ? `, ошибок ${last.bad} × −${FZ_HIT}` : ', без ошибок!'})${pts > prev && hasPrev ? ' — новый рекорд!' : hasPrev ? ' · рекорд ' + Math.max(prev, pts) : ''}</div>
+    <div>${best >= FZ_STAR ? '⭐ Дотянул до звезды!' : `До звезды не хватило <b>${FZ_STAR - best}</b> ${fzOch(FZ_STAR - best)} — можно ещё раунд.`}</div>` : ''}
     <div class="fz-stars" style="font-size:28px">${fzStars(r.stars)}</div>
     <div class="small muted">Это правило снова: ${dateRu(r.due)}.</div>
     ${S.missed.length || (last && last.miss.length) ? `<div class="stack" style="gap:6px"><b>Над чем ещё поработать</b>${S.missed.map(k => `<div class="small">• ${esc(fixed(k))}</div>`).join('')}${last ? last.miss.map(m => `<div class="small">• ${esc(m)}</div>`).join('') : ''}</div>` : ''}
@@ -3625,7 +3652,7 @@ Object.assign(ACTS, {
     const sp = UI.fz && UI.fz.sp; if (!sp || sp.lock || sp.over) return;
     const w = sp.words[sp.i % sp.words.length], good = fzAns(w).split('|').indexOf(el.dataset.b) > -1;
     if (good) { sp.ok++; sp.flash = 'ok'; } else { sp.bad++; sp.flash = 'no'; sp.miss.push(fzShow(w, true)); }
-    sp.lock = true; render();
+    sp.lock = true; render(); fzPowGo(sp);
     setTimeout(() => { if (UI.fz && UI.fz.sp === sp) { sp.flash = ''; sp.lock = false; sp.i++; if (!sp.over) render(); } }, good ? 180 : 1100);
   },
   fzPick: el => { fzCur().chosen.push(Number(el.dataset.id)); render(); },
@@ -3666,7 +3693,7 @@ function fzParentHtml() {
   };
   const rows = (D.forsazh || []).filter(x => fzUnit(x.unit)).slice(-8).reverse();
   return `<section class="stack" style="padding-top:18px;border-top:1px solid var(--line);gap:6px"><h2 style="margin:0">Работа над ошибками</h2>
-    ${rows.map(x => `<div class="small"><b>${esc(dateRu(String(x.date)))}</b> · ${esc(fzUnit(x.unit).title)} · ${where(x)}<div class="muted">задания с первого раза: ${num(x.first, 0)} из ${num(x.total, 0)}${num(x.sp_ok, 0) + num(x.sp_bad, 0) ? ' · спринт: верно ' + num(x.sp_ok, 0) + ', ошибок ' + num(x.sp_bad, 0) : ''}</div></div>`).join('')}</section>`;
+    ${rows.map(x => `<div class="small"><b>${esc(dateRu(String(x.date)))}</b> · ${esc(fzUnit(x.unit).title)} · ${where(x)}<div class="muted">задания с первого раза: ${num(x.first, 0)} из ${num(x.total, 0)}${num(x.sp_ok, 0) + num(x.sp_bad, 0) ? ' · спринт: верно ' + num(x.sp_ok, 0) + ', ошибок ' + num(x.sp_bad, 0) + (fzFull(x) ? ', очки: ' + fzRowPts(x) : '') : ''}</div></div>`).join('')}</section>`;
 }
 
 // Script errors on his device go to the Bugs table (where = 'js …'), at most 5 per app start, so a crash we never see here is still on record.
